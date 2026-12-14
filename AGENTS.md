@@ -1,0 +1,69 @@
+# AGENTS.md
+
+Guidance for AI agents and people working in this repository. Read it before writing or reviewing any OpenSpec artifact.
+
+## What this repo is
+
+Skirmish Protocol is an original turn-based tactical battle game, built with spec-driven development (SDD) using [OpenSpec](https://github.com/Fission-AI/OpenSpec). No feature is built until its spec exists and has been reviewed. See `README.md` for the workflow commands. Project-wide constraints, the glossary of game terms, and per-artifact rules are in `openspec/config.yaml`.
+
+## Where things go
+
+| Content | Location |
+| --- | --- |
+| Why a change is needed, its scope, and what is out of scope | `openspec/changes/<change>/proposal.md` |
+| Observable game behavior: rules, with scenarios | `openspec/changes/<change>/specs/<capability>/spec.md` |
+| How it is built: tech stack, architecture, test approach | `openspec/changes/<change>/design.md` |
+| The implementation checklist | `openspec/changes/<change>/tasks.md` |
+| Agreed behavior of the shipped game | `openspec/specs/` (written only by archive) |
+| Game terms | Glossary in `openspec/config.yaml` |
+| Unit stat lines, factions, scenarios | Data files, not specs |
+| Visual design system (colors, type) | A root `DESIGN.md` if one is added, outside `openspec/` |
+
+## Writing specs
+
+**Describe behavior, not implementation.** A spec says what the game does in terms anyone could check without reading the code. Test: if something would change when you swap the implementation but the behavior stays the same, it belongs in `design.md`. That includes test methods, dice injection, data structures and libraries.
+
+**One behavior per requirement.** Each requirement has one SHALL or MUST. A requirement with "and also" clauses is several requirements, so split it.
+
+**Make it observable.** "The hit roll SHALL get -1 when the target is in cover" is checkable. "Cover SHALL be meaningful" is not. Litmus test: could a tester who has never seen the code tell whether it passed?
+
+**Scenarios are concrete test cases.** Each uses GIVEN/WHEN/THEN with specific numbers and a specific outcome, and is named for the case it covers ("Natural 1 against the best save", not "Test 2"). Don't restate the requirement.
+
+**Cover the edges, not only the happy path.** For game rules that means natural 1s and 6s, exact table thresholds (doubles, halves, odd numbers), modifier caps, saves pushed past 6+, and empty or destroyed units. Before approving, ask which broken case would upset you most, and check that a scenario covers it.
+
+**Record why.** Add a one-line "Why:" to any rule whose reason isn't obvious. Rules will be rebalanced, and the next change needs to know what a rule was protecting.
+
+**Spec the rules, not the content.** Unit stats and faction data are data. A balance tweak must not need a spec change. A rules change is a MODIFIED requirement with its reason.
+
+**Use our own terms.** Use the glossary terms exactly. Never use names, terms or rules wording from Warhammer 40,000 or any other existing game. Mechanics can be similar, but the wording must be our own.
+
+**Use deltas correctly.** ADDED is for new behavior. MODIFIED is for changing an existing requirement: copy the whole block and edit it. REMOVED needs a reason and a migration. Marking a change as ADDED creates two competing requirements. A new capability's delta starts with `## Purpose`.
+
+## Sizing a change
+
+- One intent you can state in one sentence ("Resolve an attack", "Add charge moves").
+- Reviewable in one sitting. Split it if it passes about 15 tasks, reads like a list of unrelated features, or half the tasks could ship on their own.
+- Match the ceremony to the stakes. Typo fixes, dependency bumps and visual tweaks don't need a change.
+- Keep artifacts short. The proposal should stay under about 60 lines.
+
+## Reviewing and working the loop
+
+- **Explore before proposing.** A vague request makes the agent fill the gaps with its own assumptions.
+- **Review the proposal and specs before any task runs.** Changes are cheapest there. Polished, confident specs are easy to approve unread, so read the scenarios.
+- **The agent that wrote a spec must not be its only reviewer.** A person, or a fresh agent given only the files, reviews it.
+- **Check the design against the specs.** If a design decision changes observable behavior the spec doesn't mention, fix the spec.
+- **When implementation finds a gap, update the spec first,** get it re-approved, then continue coding. Never work around a spec.
+- **`openspec validate --strict` checks structure only,** not correctness. `/openspec-verify-change` warns but doesn't block.
+- **Archive as part of the PR.** One PR per change, merged after verify and archive, so `openspec/specs/` on `main` always matches the code. Unarchived merged changes confuse the next agent.
+- **Don't let two open changes modify the same requirement.**
+- **Don't hand-edit generated skill files** in `.agents/skills/`. `openspec update` overwrites them. Put conventions in `openspec/config.yaml` or this file.
+
+## Sources
+
+This guidance was collected in December 2026 from:
+
+- [OpenSpec: Writing Good Specs](https://github.com/Fission-AI/OpenSpec/blob/main/docs/writing-specs.md): official guidance on abstraction, requirements, scenarios, deltas and sizing
+- [Spec-Driven Development with OpenSpec: A Team Playbook](https://www.bighatgroup.com/blog/openspec-spec-driven-development-team-playbook/), Big Hat Group: change sizing, review roles, what fails
+- [Spec-Driven Development With AI: A Hands-on OpenSpec Guide](https://realpython.com/sdd-openspec/), Real Python: recording rule reasons, boundary scenarios, review fatigue, bloat
+- [Using OpenSpec in Rails applications](https://sinaptia.dev/posts/using-openspec-in-rails-applications/), Sinaptia: explore first, short artifacts, keep visual design out of specs
+- [Understanding Spec-Driven Development: Kiro, spec-kit, and Tessl](https://www.martinfowler.com/articles/exploring-gen-ai/sdd-3-tools.html), Birgitta Böckeler on martinfowler.com: spec-first vs spec-anchored, verbosity and review burden
