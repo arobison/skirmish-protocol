@@ -6,10 +6,10 @@ Every other rule in the game (shooting, close combat, terrain, objectives) ends 
 
 ## What Changes
 
-- Add a six-sided dice service that can be seeded, so the same seed and the same inputs always produce the same rolls (for tests, replays and bug reports).
+- Add a six-sided dice service that can be seeded, so the same seed and the same inputs always produce the same rolls (for replays and bug reports), plus a scripted dice source so tests can set each die exactly.
 - Add the attack sequence: a hit roll, a harm roll (attacker Power against defender Resilience), a save roll (Armor worsened by Penetration, with Ward as a floor), then damage to the target unit.
-- Add the modifier rules: hit and harm modifiers net to at most +1 or -1, a natural 1 always fails and a natural 6 always succeeds on hit and harm rolls, and a natural 1 always fails a save.
-- Add two situational modifiers given as plain yes/no inputs: target in cover (-1 to hit) and attacker on high ground (+1 to hit).
+- Add the modifier rules: hit and harm modifiers net to at most +1 or -1, a natural 1 always fails and a natural 6 always succeeds on hit and harm rolls, and a natural 1 always fails a save. Saves take no modifiers, and a natural 6 does not rescue a save pushed past 6+.
+- Add two situational modifiers given as plain yes/no inputs: target in cover (-1 to hit) and attacker on high ground (+1 to hit). Later changes decide when each one applies, for example only for ranged attacks.
 - Report every roll and its outcome, so a player can see why an attack did what it did.
 
 Out of scope for this change, each planned for a later one:
@@ -28,7 +28,7 @@ All stat names are our own working names, chosen to avoid any existing game's te
 
 | Term | Meaning |
 | --- | --- |
-| Accuracy | Attacker's target number on the hit roll, written as `3+` |
+| Accuracy | Weapon's target number on the hit roll, written as `3+` |
 | Power | Weapon's strength, compared with Resilience on the harm roll |
 | Resilience | How hard the target is to harm |
 | Armor | Target's normal save target number, written as `3+` |
