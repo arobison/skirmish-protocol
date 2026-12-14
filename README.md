@@ -22,10 +22,11 @@ This project is an experiment in spec-driven development (SDD) with [OpenSpec](h
 
 The loop for each change:
 
-1. **Propose.** Describe the change and generate a proposal, design, spec deltas and a task list under `openspec/changes/<change-name>/`.
-2. **Review.** Read and adjust the proposal and specs until they say exactly what should be built.
-3. **Apply.** Implement the tasks against the spec.
-4. **Archive.** Merge the change's spec deltas into `openspec/specs/`, which becomes the source of truth for how the game works.
+1. **Explore** (`/openspec-explore`). Map the problem and the codebase before committing to an approach.
+2. **Propose** (`/openspec-propose`). Draft `proposal.md`, `specs/`, `design.md` and `tasks.md` under `openspec/changes/<change-name>/`, then review and adjust them until they say exactly what should be built.
+3. **Apply** (`/openspec-apply-change`). Implement the tasks against the spec.
+4. **Verify** (`/openspec-verify-change`). Check that the implementation matches the spec.
+5. **Archive** (`/openspec-archive-change`). Merge the change's spec deltas into `openspec/specs/`, which becomes the source of truth for how the game works.
 
 ### Layout
 
@@ -35,7 +36,7 @@ The loop for each change:
 | `openspec/changes/` | Proposed changes in progress |
 | `openspec/changes/archive/` | Completed changes |
 | `openspec/config.yaml` | OpenSpec settings and project-wide constraints |
-| `.agents/skills/`, `.claude/skills/` | OpenSpec agent skills (propose, apply, archive, explore and more) |
+| `.agents/skills/`, `.claude/skills/` | OpenSpec agent skills: explore, propose, apply, verify, archive, plus update-change and sync-specs |
 
 ### Getting started
 
@@ -45,7 +46,9 @@ openspec list                         # see changes in progress
 openspec list --specs                 # see the current specs
 ```
 
-In Claude Code, start a change with `/openspec-propose "your idea"`, then `/openspec-apply-change` and `/openspec-archive-change`.
+In Claude Code, run the loop above: `/openspec-explore`, `/openspec-propose "your idea"`, `/openspec-apply-change`, `/openspec-verify-change`, `/openspec-archive-change`.
+
+The verify workflow is not in OpenSpec's default `core` profile. If you re-run `openspec init` or `openspec update` on a new machine, first run `openspec config set profile custom` and `openspec config set workflows '["propose","explore","apply","verify","update","sync","archive"]'`, or it will drop the verify skill.
 
 ## Status
 
