@@ -35,7 +35,8 @@ The loop for each change:
 | `openspec/specs/` | The current, agreed behavior of the game |
 | `openspec/changes/` | Proposed changes in progress |
 | `openspec/changes/archive/` | Completed changes |
-| `openspec/config.yaml` | OpenSpec settings and project-wide constraints |
+| `openspec/config.yaml` | OpenSpec settings and project-wide constraints, game glossary and artifact rules |
+| `AGENTS.md` | How to write and review specs, with sources (`CLAUDE.md` imports it) |
 | `.agents/skills/`, `.claude/skills/` | OpenSpec agent skills: explore, propose, apply, verify, archive, plus update-change and sync-specs |
 
 ### Getting started
