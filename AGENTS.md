@@ -54,7 +54,7 @@ Skirmish Protocol is an original turn-based tactical battle game, built with spe
 - **Check the design against the specs.** If a design decision changes observable behavior the spec doesn't mention, fix the spec.
 - **When implementation finds a gap, update the spec first,** get it re-approved, then continue coding. Never work around a spec.
 - **`openspec validate --strict` checks structure only,** not correctness. `/openspec-verify-change` warns but doesn't block.
-- **Archive as part of the PR.** One PR per change, merged after verify and archive, so `openspec/specs/` on `main` always matches the code. Unarchived merged changes confuse the next agent.
+- **One PR per change, merged only after archive. This is a rule, not a preference.** A change's proposal, specs, design, tasks, code, verify and archive all go on one branch in one PR. Do not merge a PR that contains an unarchived change, even if only the planning artifacts are done. Keep the PR as a draft for spec review instead. This keeps `openspec/specs/` on `main` matching the code. Unarchived changes on `main` confuse the next agent. (`add-attack-resolution` was merged before implementation, before this rule existed. It is the one exception.)
 - **Don't let two open changes modify the same requirement.**
 - **Don't hand-edit generated skill files** in `.agents/skills/`. `openspec update` overwrites them. Put conventions in `openspec/config.yaml` or this file.
 
