@@ -3,7 +3,7 @@
 ## 1. Workspace setup
 
 - [x] 1.1 Add a root Cargo workspace, `rust-toolchain.toml` (stable, edition 2024, `wasm32-unknown-unknown` target) and an empty `crates/rules` library with no dependencies; verify `cargo build` and `cargo build -p rules --target wasm32-unknown-unknown` both succeed
-- [ ] 1.2 Add a GitHub Actions workflow that runs `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test` and the wasm32 build; verify it passes on the PR
+- [x] 1.2 Add a GitHub Actions workflow that runs `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test` and the wasm32 build; verify it passes on the PR
 
 ## 2. Dice
 
