@@ -53,4 +53,4 @@ The verify workflow is not in OpenSpec's default `core` profile. If you re-run `
 
 ## Status
 
-Repository and OpenSpec set up. No tech stack chosen and no specs written yet.
+Repository and OpenSpec set up. Stack: Rust, compiled to WebAssembly for the browser, with WebGPU rendering and online multiplayer. First change in progress: `add-attack-resolution`.
