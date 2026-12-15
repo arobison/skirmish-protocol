@@ -5,7 +5,9 @@ context: |
   This is an original turn-based tabletop tactical battle game.
   Do not use names, factions, characters, lore, art or rules text from
   Warhammer 40,000 or any other existing game; all IP must be original.
-  No tech stack has been chosen yet; do not assume one until a change decides it.
+  Stack: Rust. Rules live in a pure, integer-only crate that runs natively on the
+  authoritative online-multiplayer server and as WebAssembly in the browser.
+  Rendering is WebGPU; the renderer and UI stack are decided by the first rendering change.
 
   Specs cover game rules (behavior). Unit stat lines, factions and other
   content are data, not requirements: a balance tweak must not need a spec change.
