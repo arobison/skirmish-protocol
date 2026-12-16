@@ -1,6 +1,6 @@
 # Backlog: issues, the Project, and triage
 
-The backlog is GitHub issues. The [Project](https://github.com/users/arobison/projects/1) is a read-mostly view of them, kept up to date by `.github/workflows/backlog-sync.yml` (ADR 0010). Edit the issues, not the Project fields: the sync overwrites Stage, Type, Pillar and Rank.
+The backlog is GitHub issues. The [Project](https://github.com/users/arobison/projects/1) is a read-mostly view of them, kept up to date by `.github/workflows/backlog-sync.yml` (ADR 0010). Edit the issues, not the Project fields: the sync overwrites Stage, Work type, Pillar and Rank.
 
 > **ORG EMULATION.** The Project lives in a personal account, so the sync needs a classic personal access token in repo secret `ORG_EMULATION_PROJECT_TOKEN`. ADR 0010 says how to replace it after a move to an organization.
 
@@ -11,7 +11,7 @@ The backlog is GitHub issues. The [Project](https://github.com/users/arobison/pr
 | Milestone (built in) | sync | Which open `milestone` issue it is a sub-issue of (now #21) |
 | Rank | sync | Its position in that issue's sub-issue list; empty when closed or unplaced |
 | Stage | sync | See below |
-| Type | sync | Label `change`, `spike` or `bug` |
+| Work type | sync | Label `change`, `spike` or `bug`. **ORG EMULATION:** `Type` is reserved for GitHub issue types, which only orgs have; on an org, use issue types instead |
 | Pillar | sync | First pillar number under `## Pillar` in the body (`docs/vision.md`) |
 | `unplaced` label | sync | Added to any open issue that is not a sub-issue of a milestone; removed when placed |
 
@@ -32,7 +32,7 @@ The backlog is GitHub issues. The [Project](https://github.com/users/arobison/pr
 | Triage | Table | `is:open label:unplaced` | Sort by created, newest first | The weekly triage pass |
 | Flow | Board, columns by Stage | `-stage:Intent` | Hide the Intent column | What is moving, what is stuck |
 
-Columns for the table views: Title, Stage, Type, Pillar, Rank, Assignees, Labels.
+Columns for the table views: Title, Stage, Work type, Pillar, Rank, Assignees, Labels.
 
 For people outside the team, link the [milestone page](https://github.com/arobison/skirmish-protocol/milestones): it shows each milestone's progress. A Roadmap (timeline) view needs start and target dates on every item, which this team doesn't estimate, so there isn't one.
 
@@ -54,5 +54,5 @@ Only the owner ranks, places and closes. Agents never reorder a milestone's sub-
 ## Setup (once)
 
 1. The owner creates a classic PAT at <https://github.com/settings/tokens/new> with only the `project` scope and an expiry of 90 days or less, and saves it as repo secret `ORG_EMULATION_PROJECT_TOKEN` (Settings → Secrets and variables → Actions). Never paste it anywhere else.
-2. Run **Backlog sync** from the Actions tab, first with *dry run* to read the log, then for real. The first real run creates the Stage, Type, Pillar and Rank fields.
+2. Run **Backlog sync** from the Actions tab, first with *dry run* to read the log, then for real. The first real run creates the Stage, Work type, Pillar and Rank fields.
 3. Create the three views above in the Project (GitHub has no API for views).

@@ -37,5 +37,6 @@ The repo and its backlog Project live in Austin's personal account. A small team
 1. Transfer the repo; move or recreate Project 1 under the org with the same field names.
 2. Create a GitHub App with "Organization projects: Read and write", install it, and mint its token in the workflow with `actions/create-github-app-token`.
 3. Set `PROJECT_OWNER_TYPE: organization`, delete `ORG_EMULATION_PROJECT_TOKEN`, revoke the PAT.
-4. Replace collaborator lists with org teams (`CODEOWNERS`, triage rights).
-5. Remove the `ORG EMULATION` markers, and supersede this ADR with one that records the org setup.
+4. Switch to native issue types (Change, Spike, Bug): drop the `Work type` field and the type labels. Projects reserve the name `Type` for them.
+5. Replace collaborator lists with org teams (`CODEOWNERS`, triage rights).
+6. Remove the `ORG EMULATION` markers, and supersede this ADR with one that records the org setup.
