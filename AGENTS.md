@@ -103,6 +103,7 @@ These rules apply to any agent building a change without a person watching, such
 
 - **Issues are the backlog's source of truth; the GitHub Project only mirrors them.** Read rank and status from issues with `gh api`, never from the Project. See `docs/backlog.md` and ADR 0010.
 - **Agents never rank, place or close backlog issues.** Don't reorder or add sub-issues of a `milestone` issue, and don't close an intent except through a code PR's `Closes #N`. Those are the owner's calls.
+- **A spec PR inherits its issue's approver.** Copy the issue's `approver:pm` or `approver:eng` label onto the spec PR and request that person's review; the other side is consulted. Don't change an issue's approver label yourself. See `docs/backlog.md` "Approver".
 - **Mark the start of explore** by adding the `exploring` label to the issue, so its Stage shows Exploring.
 - **Mark anything that exists only because this repo is not in a GitHub organization** with an `ORG EMULATION` comment that says how to replace it on an org.
 

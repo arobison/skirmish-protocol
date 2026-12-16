@@ -15,10 +15,12 @@
 //              + the `exploring` label
 //   Work type  the `change`, `spike` or `bug` label
 //   Pillar     the first pillar number under "## Pillar" in the issue body
+//   Approver   the `approver:pm` or `approver:eng` label (set at triage)
 //
 // The script never changes an issue's rank, parent, state, title or body.
 // It writes only: the Project's fields and items, the issue's native GitHub
-// milestone (so the Project can group by it), and the `unplaced` label.
+// milestone (so the Project can group by it), the `unplaced` label, and a
+// default `approver:` label on placed issues that have none.
 
 'use strict';
 
@@ -46,6 +48,13 @@ const PILLARS = [
   { name: '5 One sitting', color: 'ORANGE', description: 'A match fits in one sitting' },
 ];
 
+// Who approves the spec PR. Set at triage, when the issue is placed.
+// Default: technical work (spikes) -> eng lead, everything else -> PM.
+const APPROVERS = [
+  { label: 'approver:pm', name: 'PM', color: 'BLUE', description: 'Product intent: the PM approves the spec PR' },
+  { label: 'approver:eng', name: 'Eng', color: 'GREEN', description: 'Technical intent: the eng lead (or who they name) approves' },
+];
+
 const FIELD_SPECS = [
   { name: 'Stage', dataType: 'SINGLE_SELECT', options: STAGES },
   // ORG EMULATION: "Type" is reserved in Projects for GitHub's issue types,
@@ -54,6 +63,7 @@ const FIELD_SPECS = [
   { name: 'Work type', dataType: 'SINGLE_SELECT', options: TYPES },
   { name: 'Pillar', dataType: 'SINGLE_SELECT', options: PILLARS },
   { name: 'Rank', dataType: 'NUMBER' },
+  { name: 'Approver', dataType: 'SINGLE_SELECT', options: APPROVERS },
 ];
 
 const MILESTONE_LABEL = 'milestone';
@@ -82,6 +92,17 @@ function parsePillar(body) {
   if (!section) return null;
   const m = /^\s*(?:[-*]\s*)?(?:pillar\s*)?([1-5])\b/im.exec(section[1].replace(/<!--[\s\S]*?-->/g, ''));
   return m ? PILLARS[Number(m[1]) - 1].name : null;
+}
+
+// Approver from labels. If none: the default for a placed issue, else null.
+// If both labels are set, PM wins (the tie default).
+function approverOf(issue, placed) {
+  const labels = labelNames(issue);
+  const set = APPROVERS.filter((a) => labels.includes(a.label));
+  if (set.length) return { name: set[0].name, label: set[0].label, fromLabel: true };
+  if (!placed) return null;
+  const d = labels.includes('spike') ? APPROVERS[1] : APPROVERS[0];
+  return { name: d.name, label: d.label, fromLabel: false };
 }
 
 function typeOf(issue) {
@@ -124,6 +145,7 @@ function plan({ issues, parents, prs }) {
     .filter((i) => !labelNames(i).includes(MILESTONE_LABEL))
     .map((i) => {
       const place = placement.get(i.number) || null;
+      const approver = approverOf(i, Boolean(place));
       return {
         number: i.number,
         nodeId: i.node_id,
@@ -133,6 +155,8 @@ function plan({ issues, parents, prs }) {
         type: typeOf(i),
         pillar: parsePillar(i.body),
         unplaced: i.state === 'open' && !place,
+        approver: approver ? approver.name : null,
+        addApproverLabel: approver && !approver.fromLabel && i.state === 'open' ? approver.label : null,
         currentMilestone: i.milestone ? i.milestone.title : null,
         labels: labelNames(i),
       };
@@ -266,6 +290,10 @@ async function syncIssues(github, owner, repo, planned, parents, core, dryRun) {
       core.info(`#${p.number}: milestone cleared (no longer a sub-issue)`);
       if (!dryRun) await github.rest.issues.update({ owner, repo, issue_number: p.number, milestone: null });
     }
+    if (p.addApproverLabel) {
+      core.info(`#${p.number}: + ${p.addApproverLabel} (default)`);
+      if (!dryRun) await github.rest.issues.addLabels({ owner, repo, issue_number: p.number, labels: [p.addApproverLabel] });
+    }
     const hasUnplaced = p.labels.includes(UNPLACED_LABEL);
     if (p.unplaced && !hasUnplaced) {
       core.info(`#${p.number}: + ${UNPLACED_LABEL}`);
@@ -294,7 +322,7 @@ async function syncProject(gql, project, planned, core, dryRun) {
       item = { id: res.addProjectV2ItemById.item.id, fieldValues: { nodes: [] } };
     }
     const have = currentValues(item);
-    const want = { Stage: p.stage, 'Work type': p.type, Pillar: p.pillar, Rank: p.rank };
+    const want = { Stage: p.stage, 'Work type': p.type, Pillar: p.pillar, Rank: p.rank, Approver: p.approver };
     for (const [name, value] of Object.entries(want)) {
       const field = fields.get(name);
       if (!field) continue;
@@ -349,4 +377,4 @@ async function main({ github, context, core, getOctokit }) {
   await syncProject(gql, project, planned, core, dryRun);
 }
 
-module.exports = { main, plan, deriveStage, parsePillar, parsePrLinks, milestoneTitle, typeOf, STAGES, PILLARS, TYPES };
+module.exports = { main, plan, deriveStage, parsePillar, parsePrLinks, milestoneTitle, typeOf, approverOf, APPROVERS, STAGES, PILLARS, TYPES };
