@@ -1,10 +1,10 @@
-# Spec Delta
+# attack-resolution Specification
 
 ## Purpose
 
 Resolves a set of attacks from one attacking unit against one target unit into hits, harm, saves and damage, so every shooting and close combat rule can build on one shared, testable sequence.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Attack inputs
 An attack SHALL take: the number of attacking models; the weapon's Attacks, Accuracy, Power, Penetration and Damage; the target's Resilience, Armor, optional Ward, and the current Health of each of its models; whether the target is in cover and the attacker on high ground; and any extra hit or harm modifiers. All models in the target unit share one stat line.
@@ -198,6 +198,19 @@ A failed save SHALL damage a model that has already lost Health before any undam
 - **GIVEN** a target unit of 3 models with 3, 3 and 1 Health
 - **WHEN** one failed save deals Damage 1
 - **THEN** the model with 1 Health is destroyed and the other two are untouched
+
+### Requirement: Which model takes the damage
+Each failed save SHALL damage the model with the least Health left and, when several models tie for least, the first of them in the target unit's order. Why: it applies "damaged models first" without asking either player. Once models have positions on the battlefield, the change that adds them decides whether the defender chooses instead, because then the choice of model is a tactical one.
+
+#### Scenario: Undamaged unit loses its first model first
+- **GIVEN** a target unit of 3 models with 2, 2 and 2 Health
+- **WHEN** one failed save deals Damage 1
+- **THEN** the first model has 1 Health left and the other two are untouched
+
+#### Scenario: Several damaged models
+- **GIVEN** a target unit of 3 models with 3 Health each on their stat line, now at 2, 1 and 1 Health
+- **WHEN** one failed save deals Damage 1
+- **THEN** the second model is destroyed and the other two are untouched
 
 ### Requirement: Excess damage is lost
 Damage from a single failed save SHALL NOT carry over to another model. Why: high-Damage weapons are wasted on crowds of weak models, so choosing the right weapon for the target matters.

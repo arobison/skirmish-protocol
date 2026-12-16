@@ -64,7 +64,12 @@ Skirmish Protocol is an original turn-based tactical battle game, built with spe
 - **Check the design against the specs.** If a design decision changes observable behavior the spec doesn't mention, fix the spec.
 - **When implementation finds a gap, update the spec first,** get it re-approved, then continue coding. Never work around a spec.
 - **`openspec validate --strict` checks structure only,** not correctness. `/openspec-verify-change` warns but doesn't block.
-- **Archive as part of the PR.** One PR per change, merged after verify and archive, so `openspec/specs/` on `main` always matches the code. Unarchived merged changes confuse the next agent.
+- **Two PRs per rules change.** The spec PR holds the proposal, specs, design and tasks, and merges when the team approves it at review. That merge is the approval and the signal to start building. The code PR holds the implementation, any spec fixes found while building, and the archive. It merges only after verify and archive, so `openspec/specs/` on `main` always matches the code. Why: dependent changes need the approved spec on `main` to plan against, and a merge is a clearer approval than a comment on a draft. (`add-attack-resolution` already follows this: its spec merged in #1 and its code PR is #2.)
+- **One PR for small changes.** A change that adds or modifies no requirement skips the spec PR and ships code, verify and archive in one PR.
+- **A change folder on `main` without a merged code PR is approved, unbuilt work.** Agents may read it to plan dependent changes. Only its own code PR implements it.
+- **Spec fixes found while building** go on the code PR as separate commits whose message starts with `spec:`, and need the change owner's approval before the code PR merges.
+- **Use stacked PRs to split a large code PR into layers,** never to start code before its spec PR merges.
+- **Raise stale approvals.** A change on `main` for more than two review meetings without an open code PR is discussed at the next meeting: build it, revise it, or remove it.
 - **Don't let two open changes modify the same requirement.**
 - **Don't hand-edit generated skill files** in `.agents/skills/`. `openspec update` overwrites them. Put conventions in `openspec/config.yaml` or this file.
 
@@ -76,4 +81,5 @@ This guidance was collected in December 2026 from:
 - [Spec-Driven Development with OpenSpec: A Team Playbook](https://www.bighatgroup.com/blog/openspec-spec-driven-development-team-playbook/), Big Hat Group: change sizing, review roles, what fails
 - [Spec-Driven Development With AI: A Hands-on OpenSpec Guide](https://realpython.com/sdd-openspec/), Real Python: recording rule reasons, boundary scenarios, review fatigue, bloat
 - [Using OpenSpec in Rails applications](https://sinaptia.dev/posts/using-openspec-in-rails-applications/), Sinaptia: explore first, short artifacts, keep visual design out of specs
+- [OpenSpec on a Team](https://openspec.dev/docs/team-workflow), OpenSpec docs: branch per change, reviewing a change, when to archive
 - [Understanding Spec-Driven Development: Kiro, spec-kit, and Tessl](https://www.martinfowler.com/articles/exploring-gen-ai/sdd-3-tools.html), Birgitta Böckeler on martinfowler.com: spec-first vs spec-anchored, verbosity and review burden
