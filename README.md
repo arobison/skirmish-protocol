@@ -35,7 +35,7 @@ The loop for each change:
 | `openspec/specs/` | The current, agreed behavior of the game |
 | `openspec/changes/` | Proposed changes in progress |
 | `openspec/changes/archive/` | Completed changes |
-| `docs/vision.md`, `docs/roadmap.md` | What the game is for, its design pillars, and the planned order of changes |
+| `docs/vision.md` | What the game is for and its design pillars |
 | `docs/decisions/` | Architecture decision records (ADRs): decisions every later change must follow |
 | `scripts/fitness/` | CI checks that enforce ADRs (run by `.github/workflows/fitness.yml`) |
 | `openspec/config.yaml` | OpenSpec settings and project-wide constraints, game glossary and artifact rules |
@@ -56,4 +56,4 @@ The verify workflow is not in OpenSpec's default `core` profile. If you re-run `
 
 ## Status
 
-Repository and OpenSpec set up. Stack: Rust, compiled to WebAssembly for the browser, with WebGPU rendering and online multiplayer. First change, `add-attack-resolution` (dice and attack resolution), is built and archived in `openspec/specs/`. Next: `add-turn-sequence` (see `docs/roadmap.md`).
+Repository and OpenSpec set up. Stack: Rust, compiled to WebAssembly for the browser, with WebGPU rendering and online multiplayer. First change, `add-attack-resolution` (dice and attack resolution), is built and archived in `openspec/specs/`. The ranked backlog lives in GitHub issues: see the [first playable milestone](https://github.com/arobison/skirmish-protocol/issues/21). Next: `add-turn-sequence` (#7).
