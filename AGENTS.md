@@ -70,12 +70,34 @@ Skirmish Protocol is an original turn-based tactical battle game, built with spe
 - **A change folder on `main` without a merged code PR is approved, unbuilt work.** Agents may read it to plan dependent changes. Only its own code PR implements it.
 - **Spec fixes found while building** go on the code PR as separate commits whose message starts with `spec:`, and need the change owner's approval before the code PR merges.
 - **One thread per change, start to finish.** One agent session (one thread, one code branch) owns a change from explore through the spec PR, apply, verify and archive. Run each later step for that change in the same thread rather than starting a new one. Why: a new session can't reliably push to another session's branch, so it opens an extra PR; that is how `add-attack-resolution` ended up with PRs #2, #3 and #5.
-- **Auto-build: label a spec PR `spec` to have it built on merge.** When the owner merges it, `.github/workflows/auto-build.yml` runs Claude Code to apply, check, verify and archive the change, and opens the code PR on `auto-build/<change>`. It archives only when verify is clean and it made no `spec:` commits; otherwise the code PR stays a draft. Don't also build a labeled change in an agent session, or there will be two code PRs. See ADR 0009.
+- **Auto-build: label a spec PR `spec` to have it built on merge.** When the owner merges it, `.github/workflows/auto-build.yml` runs Claude Code to apply, check, verify and archive the change, and opens the code PR on `auto-build/<change>`. It archives only when verify is clean, it made no `spec:` commits and no question is open; otherwise the code PR stays a draft. Don't also build a labeled change in an agent session, or there will be two code PRs. See ADR 0009.
+- **A build agent stops and asks instead of guessing** (ADR 0012). It commits and pushes its work, posts one "Decision needed" comment on the code PR (context, 2 to 4 options, its recommendation, decision kind), labels the PR `needs-decision` and ends. The owner answers with an `@claude` reply, which resumes the build (`.github/workflows/auto-build-resume.yml`). An answer that changes behavior goes into the spec as a `spec:` commit. See "When to stop and ask" below.
 - **Use stacked PRs to split a large code PR into layers,** never to start code before its spec PR merges.
 - **Link every change to its issue.** The spec PR says `Refs #N` and the code PR says `Closes #N`, so the issue closes when the change is built and archived. A spike closes its issue with a link to the resulting ADR. Don't track a change's tasks in the issue: `tasks.md` and `openspec list` already do. Why: the issue holds the intent and its rank; the change holds everything after that, so nothing is tracked twice.
 - **Raise stale approvals.** A change on `main` for more than two review meetings without an open code PR is discussed at the next meeting: build it, revise it, or remove it.
 - **Don't let two open changes modify the same requirement.**
 - **Don't hand-edit generated skill files** in `.agents/skills/`. `openspec update` overwrites them. Put conventions in `openspec/config.yaml` or this file.
+
+## When to stop and ask
+
+These rules apply to any agent building a change without a person watching, such as the auto-build workflow. Why: an unattended agent's guess on a judgment call quietly becomes a decision nobody made.
+
+**The test:** stop and ask when the call is a one-way door (costly to undo once code is built on it), or when it is someone else's decision even if it is easy to undo, such as a rule, a number a player sees, or an architecture choice an ADR owns. Otherwise it is a two-way door: state the assumption and continue. The lists below are examples of the test, not the whole of it.
+
+**Stop and ask, for example when:**
+
+- **The spec's behavior would change.** Changing what a requirement or scenario says will happen. Fixing a typo or clarifying wording without changing behavior is not a stop; make it a `spec:` commit.
+- **A spec or ADR conflicts.** The change contradicts another spec, an Accepted ADR, or stretches one past what it says.
+- **A new ADR is needed.** The work needs a cross-change decision that no ADR covers.
+- **The spec is silent on something a player or tester would notice.** A balance number, a default value, an order of play, an edge case with no scenario. In a game, a guess there is a design decision.
+- **A check would be weakened.** Deleting, skipping or loosening a test, a scenario, a fitness check or anything in CI. A change never edits the checks that judge it.
+- **A new dependency or contract appears.** An external crate, a new public interface, data format, save format or network message.
+- **The work is out of scope.** It needs files or behavior owned by another change, or a task can't be done as written.
+- **The size is a surprise.** The change is clearly bigger than `tasks.md` implied, or the run is close to its turn or spend cap.
+- **It is stuck.** Verify or CI still fails after three honest attempts.
+- **It is irreversible or outside the repo.** Secrets, releases, external services.
+
+**Assume and continue, for example** (record it under "Assumptions and open questions" in the PR body) for internal names, file layout, refactors within scope, test structure, and performance tweaks within the stated budgets: anything a reviewer could change without changing behavior.
 
 ## Backlog and the Project (ORG EMULATION)
 

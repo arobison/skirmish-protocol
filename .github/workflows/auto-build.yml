@@ -1,6 +1,6 @@
 # Auto-build: when a spec PR merges to main, Claude Code builds the change.
 #
-# Flow (see ADR 0009 and AGENTS.md "Auto-build"):
+# Flow (see ADR 0009, ADR 0012 and AGENTS.md "Auto-build"):
 #   1. `detect` runs on every push to main that touches openspec/changes/.
 #      It finds the merged PR for the pushed commit and dispatches `build`
 #      for each change folder that PR added, but only if the PR is labeled
@@ -8,6 +8,9 @@
 #   2. `build` runs on workflow_dispatch from main. Claude Code applies the
 #      change, runs the checks, verifies, archives when clean, and opens the
 #      code PR. You can also start it by hand from the Actions tab.
+#   3. On a judgment call the spec doesn't settle, `build` stops, asks on the
+#      code PR and labels it `needs-decision`. An @claude reply from the
+#      owner resumes it (auto-build-resume.yml).
 #
 # Why two jobs: claude-code-action does not accept `push` events, and a
 # workflow_dispatch run always uses the workflow file on main, so an open PR
@@ -45,6 +48,7 @@ env:
   MAX_TURNS: "200"
   MAX_BUDGET_USD: "25"
   MODEL: claude-opus-5-5
+  EFFORT: high
 
 jobs:
   detect:
@@ -160,22 +164,39 @@ jobs:
           allowed_bots: "github-actions[bot]"
           claude_args: >-
             --model ${{ env.MODEL }}
+            --effort ${{ env.EFFORT }}
             --max-turns ${{ env.MAX_TURNS }}
             --max-budget-usd ${{ env.MAX_BUDGET_USD }}
             --permission-mode acceptEdits
-            --allowedTools "Read,Edit,Write,Glob,Grep,TodoWrite,Skill,Bash(cargo:*),Bash(openspec:*),Bash(scripts/fitness/rules-crate-purity.sh),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git checkout -b:*),Bash(git add:*),Bash(git commit:*),Bash(git mv:*),Bash(git rm:*),Bash(git push -u origin auto-build/*),Bash(git push origin auto-build/*),Bash(gh pr view:*),Bash(gh issue view:*),Bash(gh pr create:*),Bash(gh pr edit:*),Bash(gh pr ready:*),Bash(ls:*),Bash(mkdir:*)"
+            --allowedTools "Read,Edit,Write,Glob,Grep,TodoWrite,Skill,Bash(cargo:*),Bash(openspec:*),Bash(scripts/fitness/rules-crate-purity.sh),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git checkout -b:*),Bash(git add:*),Bash(git commit:*),Bash(git mv:*),Bash(git rm:*),Bash(git push -u origin auto-build/*),Bash(git push origin auto-build/*),Bash(gh pr view:*),Bash(gh pr comment:*),Bash(gh issue view:*),Bash(gh pr create:*),Bash(gh pr edit:*),Bash(gh pr ready:*),Bash(ls:*),Bash(mkdir:*)"
             --disallowedTools "Bash(gh pr merge:*),Bash(gh api:*),Bash(git push --force:*),Bash(git push -f:*),WebFetch,WebSearch"
           prompt: |
             You are the build agent for this repository. The OpenSpec change
             `${{ inputs.change }}` was approved: its spec PR (#${{ inputs.spec_pr }},
             blank if started by hand) merged to main, and that merge is the
             approval to build it (ADR 0008). Build it and open the code PR.
-            Nobody will answer questions during this run, so never stop to ask;
-            where a skill says to ask the user, make the safe choice and record
-            it in the PR body.
+            Nobody answers during this run. You never wait for a reply: you
+            either decide and record it, or stop and ask on the PR (below).
 
             Read AGENTS.md first and follow it. The OpenSpec skills are in
             .agents/skills/ (also loadable with the Skill tool).
+
+            STOP OR ASSUME (ADR 0012). Read the "When to stop and ask"
+            section of AGENTS.md and follow it exactly. Its test: stop when a
+            call is a one-way door or someone else's decision; otherwise pick
+            the option most consistent with the spec, design and ADRs, record
+            it under "Assumptions and open questions" in the PR body, and go
+            on. The run is close to its cap at about 150 turns.
+            To stop: (a) commit and push all work in progress; (b) post ONE
+            comment on the PR with `gh pr comment`, headed
+            "Decision needed: <one line>", giving the context (quote the spec
+            text and the task), 2 to 4 options with what each means for play,
+            your recommendation and why, the decision kind (rules,
+            architecture or scope), and the line "Answer with an @claude
+            reply on this PR to resume."; (c) run
+            `gh pr edit --add-label needs-decision`; (d) leave the PR a draft
+            and end the run. If several questions are pending, put them all
+            in that one comment, numbered.
 
             1. Run `git checkout -b auto-build/${{ inputs.change }}`.
             2. If the spec PR number is set, run
@@ -187,11 +208,12 @@ jobs:
                clear message. After the first commit, push the branch with
                `git push -u origin auto-build/${{ inputs.change }}` and open a
                DRAFT PR to main with `gh pr create --draft`, so work is never
-               lost if this run hits its limits. Push again after each commit.
-            4. Never work around the spec. If the spec is wrong, unclear or
-               incomplete, change the spec files in a separate commit whose
-               message starts with `spec:`, explain why in the PR body, and
-               keep going.
+               lost and there is a PR to ask on. Push again after each commit.
+            4. Never work around the spec. If it is wrong or incomplete in a
+               way the stop rule covers, stop and ask. Only when the fix is
+               already settled (an obvious typo, or an answer given on the PR)
+               change the spec files in a separate commit whose message starts
+               with `spec:`.
             5. Run all checks and make them pass:
                `cargo fmt --all --check`,
                `cargo clippy --workspace --all-targets -- -D warnings`,
@@ -201,14 +223,16 @@ jobs:
             6. Verify: follow .agents/skills/openspec-verify-change/SKILL.md.
                Fix what it finds, then re-run it.
             7. Archive (integrate) only when verify reports no CRITICAL issues,
-               all tasks are ticked, and you made no `spec:` commits: follow
-               .agents/skills/openspec-archive-change/SKILL.md. If any of those
-               fail, do not archive; the PR stays a draft for the change owner.
-            8. Update the PR (`gh pr edit`). Title: "Build ${{ inputs.change }}".
+               all tasks are ticked, you made no `spec:` commits and no
+               question is open: follow
+               .agents/skills/openspec-archive-change/SKILL.md. Otherwise do
+               not archive; the PR stays a draft for the change owner.
+            8. Update the PR body (`gh pr edit`). Title: "Build ${{ inputs.change }}".
                The body starts with `Closes #N` (the issue from step 2, if any),
-               then: a short summary, the task list status, the verify report,
-               the check results, any `spec:` commits and why, any choices you
-               made where a skill would have asked, and the line
+               then: a short summary, the task list status, a required
+               "Assumptions and open questions" section (write "None" if
+               empty), the verify report, the check results, any `spec:`
+               commits and why, and the line
                "Built by the auto-build workflow: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}".
                If you archived and everything passed, run `gh pr ready`.
 
