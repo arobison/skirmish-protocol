@@ -4,6 +4,7 @@
 //   node scripts/checks/run.js judge
 //   node scripts/checks/run.js tier
 //   node scripts/checks/run.js spec-review
+//   node scripts/checks/run.js report [--post]
 //
 // In GitHub Actions, the PR comes from GITHUB_EVENT_PATH and the checkout
 // must be the PR head with full history (fetch-depth: 0). Locally, the PR is
@@ -295,7 +296,141 @@ async function specReview() {
   finish(name, problems, warnings);
 }
 
-const commands = { scenarios, judge, tier, 'spec-review': specReview };
+// ---------- weekly process report (ADR 0013) ----------
+
+const DAY = 86400000;
+const days = (ms) => (ms / DAY).toFixed(1);
+const fmtDate = (iso) => (iso ? iso.slice(0, 10) : 'n/a');
+
+async function prThatAdded(p) {
+  const commits = await api(`repos/${REPO}/commits?path=${encodeURIComponent(p)}&per_page=100`);
+  if (!commits.length) return null;
+  const pulls = await api(`repos/${REPO}/commits/${commits[commits.length - 1].sha}/pulls`);
+  return pulls.find((x) => x.merged_at) || pulls[0] || null;
+}
+
+async function codePrStats(n) {
+  const commits = await api(`repos/${REPO}/pulls/${n}/commits?per_page=100`);
+  const comments = await api(`repos/${REPO}/issues/${n}/comments?per_page=100`);
+  let usd = 0;
+  let turns = 0;
+  let runs = 0;
+  for (const c of comments) {
+    const m = (c.body || '').match(/<!-- auto-build-cost: (\{.*?\}) -->/);
+    if (!m) continue;
+    try {
+      const v = JSON.parse(m[1]);
+      usd += Number(v.usd) || 0;
+      turns += Number(v.turns) || 0;
+      runs++;
+    } catch {
+      // ignore a malformed marker
+    }
+  }
+  return {
+    specCommits: commits.filter((c) => lib.isSpecCommit(c.commit.message)).length,
+    stops: comments.filter((c) => /Decision needed/i.test(c.body || '')).length,
+    usd,
+    turns,
+    runs,
+  };
+}
+
+async function report(args) {
+  const staleDays = Number(process.env.STALE_DAYS || 7);
+  const now = Date.now();
+  const open = await api(`repos/${REPO}/pulls?state=open&per_page=100`);
+  const openFiles = {};
+  for (const pr of open) openFiles[pr.number] = (await api(`repos/${REPO}/pulls/${pr.number}/files?per_page=100`)).map((f) => f.filename);
+  const codePrFor = (c) =>
+    open.find((pr) => pr.head.ref === `auto-build/${c}` || openFiles[pr.number].some((f) => f.startsWith(`openspec/changes/${c}/`) || new RegExp(`^openspec/changes/archive/[0-9-]+-${c}/`).test(f)));
+
+  // 1. Approved changes on main that nobody is building.
+  const lines = ['## Approved changes waiting to be built', ''];
+  const pending = changeNames('HEAD');
+  const stale = [];
+  if (!pending.length) lines.push('None. Every approved change is built or archived.');
+  else {
+    lines.push('| Change | Approved | Days | Code PR |', '| --- | --- | --- | --- |');
+    for (const c of pending) {
+      const added = git('log', '--diff-filter=A', '--format=%cI', '--', `openspec/changes/${c}/proposal.md`).trim().split('\n').pop();
+      const age = (now - Date.parse(added)) / DAY;
+      const pr = codePrFor(c);
+      const waiting = pr && pr.labels.some((l) => l.name === 'needs-decision') ? ' (needs decision)' : '';
+      const isStale = !pr && age > staleDays;
+      if (isStale) stale.push(c);
+      lines.push(`| ${c} | ${fmtDate(added)} | ${age.toFixed(0)} | ${pr ? `#${pr.number}${pr.draft ? ' draft' : ''}${waiting}` : isStale ? '**none: stale**' : 'none yet'} |`);
+    }
+    if (stale.length) lines.push('', `**Stale (over ${staleDays} days, no code PR):** ${stale.join(', ')}. Build it, revise it or remove it at the next review.`);
+  }
+
+  // 2. Pilot metrics per change, from the spec PR and code PR of each.
+  lines.push('', '## Pilot metrics', '');
+  lines.push('| Change | Spec PR | Spec approval (days) | Code PR | Spec merge to code merge (days) | `spec:` commits | Decision stops | Auto-build runs | Agent cost (USD, API rate) | Turns |');
+  lines.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+  const archived = listFiles('HEAD', 'openspec/changes/archive')
+    .map((p) => p.match(/^openspec\/changes\/archive\/(\d{4}-\d{2}-\d{2})-([a-z0-9-]+)\/proposal\.md$/))
+    .filter(Boolean);
+  const rows = [...archived.map((m) => ({ name: m[2], archivePath: m[0] })), ...pending.map((c) => ({ name: c, archivePath: null }))];
+  const approvals = [];
+  const leads = [];
+  for (const r of rows) {
+    const specPr = await prThatAdded(`openspec/changes/${r.name}/proposal.md`).catch(() => null);
+    const codePr = r.archivePath ? await prThatAdded(r.archivePath).catch(() => null) : codePrFor(r.name) || null;
+    const sameCodeAndSpec = specPr && codePr && specPr.number === codePr.number;
+    const approval = specPr && specPr.merged_at && !sameCodeAndSpec ? Date.parse(specPr.merged_at) - Date.parse(specPr.created_at) : null;
+    const lead = specPr && codePr && codePr.merged_at && !sameCodeAndSpec ? Date.parse(codePr.merged_at) - Date.parse(specPr.merged_at) : null;
+    if (approval !== null) approvals.push(approval);
+    if (lead !== null) leads.push(lead);
+    const st = codePr ? await codePrStats(codePr.number) : null;
+    lines.push(
+      `| ${r.name} | ${specPr ? '#' + specPr.number : 'n/a'} | ${approval !== null ? days(approval) : 'n/a'} | ${codePr ? '#' + codePr.number + (codePr.merged_at ? '' : ' (open)') : 'none'} | ${lead !== null ? days(lead) : 'n/a'} | ${st ? st.specCommits : 'n/a'} | ${st ? st.stops : 'n/a'} | ${st ? st.runs : 'n/a'} | ${st && st.runs ? st.usd.toFixed(2) : 'n/a'} | ${st && st.runs ? st.turns : 'n/a'} |`,
+    );
+  }
+  const median = (a) => {
+    if (!a.length) return 'n/a';
+    const s = [...a].sort((x, y) => x - y);
+    return days(s[Math.floor((s.length - 1) / 2)]);
+  };
+  const reverts = git('log', '--since=30.days', '--format=%s', 'HEAD').split('\n').filter((l) => /^Revert\b/.test(l)).length;
+  lines.push(
+    '',
+    `Median spec approval: ${median(approvals)} days over ${approvals.length} changes. Median spec merge to code merge: ${median(leads)} days over ${leads.length}. Reverts on main in the last 30 days: ${reverts}.`,
+    '',
+    'Spec approval runs from opening the spec PR to its merge. Agent cost is the API-rate figure Claude Code reports per auto-build run; on a subscription token it is an estimate, not a bill. Thresholds come from ADR 0013.',
+  );
+  const body = `# Process report, ${new Date(now).toISOString().slice(0, 10)}\n\n${lines.join('\n')}\n`;
+  console.log(body);
+  summary(body);
+  if (args.includes('--post')) await postReport(body);
+}
+
+// The report goes on one open issue labeled `report`, as a weekly comment.
+async function postReport(body) {
+  const token = process.env.GITHUB_TOKEN;
+  const call = async (method, p, data) => {
+    const res = await fetch(`https://api.github.com/${p}`, {
+      method,
+      headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'User-Agent': 'process-report' },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) throw new Error(`${method} ${p}: ${res.status} ${await res.text()}`);
+    return res.json();
+  };
+  const issues = await api(`repos/${REPO}/issues?state=open&labels=report&per_page=10`);
+  let issue = issues.find((i) => !i.pull_request);
+  if (!issue) {
+    issue = await call('POST', `repos/${REPO}/issues`, {
+      title: 'Weekly process report',
+      labels: ['report'],
+      body: 'The weekly process report (ADR 0013) is posted here as a comment every Monday: approved changes waiting to be built, stale changes, and the pilot metrics. Not a backlog item; the backlog sync ignores the `report` label. Subscribe to get it.',
+    });
+  }
+  await call('POST', `repos/${REPO}/issues/${issue.number}/comments`, { body });
+  console.log(`Posted to #${issue.number}.`);
+}
+
+const commands = { scenarios, judge, tier, 'spec-review': specReview, report };
 const [cmd, ...rest] = process.argv.slice(2);
 if (!commands[cmd]) {
   console.error(`usage: run.js <${Object.keys(commands).join('|')}> [args]`);

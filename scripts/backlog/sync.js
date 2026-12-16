@@ -121,7 +121,8 @@ function plan({ issues, parents, prs }) {
     });
   }
   return issues
-    .filter((i) => !labelNames(i).includes(MILESTONE_LABEL))
+    // `report` issues hold the weekly process report (ADR 0013), not backlog items.
+    .filter((i) => !labelNames(i).includes(MILESTONE_LABEL) && !labelNames(i).includes('report'))
     .map((i) => {
       const place = placement.get(i.number) || null;
       return {

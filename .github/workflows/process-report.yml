@@ -1,0 +1,49 @@
+# Weekly process report (ADR 0013): approved changes waiting to be built,
+# stale ones, and the pilot metrics (spec approval time, lead time, spec:
+# commits, decision stops, auto-build cost). Posted as a comment on the open
+# issue labeled `report` (created on first run), on Mondays before the
+# weekly triage pass. Logic: `node scripts/checks/run.js report`.
+
+name: Process report
+
+on:
+  schedule:
+    - cron: "30 14 * * 1" # Mondays 14:30 UTC (6:30 AM Pacific)
+  workflow_dispatch:
+    inputs:
+      post:
+        description: "Post the report on the report issue (off: job summary only)"
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: process-report
+  cancel-in-progress: false
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: write # the report issue and its weekly comment
+    env:
+      STALE_DAYS: "7" # ADR 0013: about two review meetings
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build and post the report
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          POST: ${{ github.event_name == 'schedule' || inputs.post }}
+        run: |
+          if [ "$POST" = "true" ]; then node scripts/checks/run.js report --post
+          else node scripts/checks/run.js report; fi

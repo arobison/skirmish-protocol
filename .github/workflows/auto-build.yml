@@ -155,6 +155,7 @@ jobs:
         run: npm install -g @fission-ai/openspec@2.4.1
 
       - name: Build the change with Claude Code
+        id: claude
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298 (Claude Code 2.1.345)
         env:
           OPENSPEC_TELEMETRY: "0"
@@ -246,3 +247,27 @@ jobs:
             Do not merge anything. Do not edit .github/, other changes'
             folders, docs/decisions/ or AGENTS.md. Do not push to any branch
             except auto-build/${{ inputs.change }}.
+
+      - name: Record agent cost on the PR (ADR 0013)
+        if: always() && steps.claude.outputs.execution_file != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          FILE: ${{ steps.claude.outputs.execution_file }}
+          CHANGE: ${{ inputs.change }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          [ -f "$FILE" ] || { echo "No execution file; nothing to record."; exit 0; }
+          res=$(jq -c '[.[]? | select(.type == "result")] | last // {}' "$FILE")
+          usd=$(jq -r '.total_cost_usd // empty' <<<"$res")
+          turns=$(jq -r '.num_turns // 0' <<<"$res")
+          mins=$(jq -r '((.duration_ms // 0) / 60000 | floor)' <<<"$res")
+          [ -n "$usd" ] || { echo "No cost in the execution file; nothing to record."; exit 0; }
+          echo "Cost: \$$usd at API rates, $turns turns, $mins min" | tee -a "$GITHUB_STEP_SUMMARY"
+          PR=$(gh api "repos/$REPO/pulls?state=all&head=${REPO%%/*}:auto-build/$CHANGE&per_page=1" --jq '.[0].number // empty')
+          [ -n "$PR" ] || { echo "No PR to record on."; exit 0; }
+          marker=$(jq -cn --argjson usd "$usd" --argjson turns "$turns" --arg run "$RUN_ID" '{usd: $usd, turns: $turns, run: $run}')
+          gh api "repos/$REPO/issues/$PR/comments" -f body="Auto-build run cost: \$$usd at API rates, $turns turns, $mins min ([run]($RUN_URL)). Read by the weekly process report.
+          <!-- auto-build-cost: $marker -->" >/dev/null
