@@ -31,3 +31,4 @@ If an ADR's rule can be checked by a machine, add a fitness check to CI and name
 | [0007](0007-d6-hit-harm-save-chain.md) | Keep the d6 hit, harm, save chain | Accepted | Specs |
 | [0008](0008-two-prs-per-rules-change.md) | Two PRs per rules change | Accepted | Review |
 | [0009](0009-auto-build-approved-specs.md) | Build approved specs automatically with a GitHub Action | Accepted | `.github/workflows/auto-build.yml` |
+| [0010](0010-emulate-org-backlog-in-personal-account.md) | Issues are the backlog source of truth; a synced Project emulates org tooling | Accepted | Review, `ORG EMULATION` markers |
