@@ -1,0 +1,32 @@
+# Architecture decision records
+
+An ADR records one decision that spans changes: what was decided, why, and what it costs. Per-change choices stay in that change's `design.md`, which is archived with the change. A choice that later changes must keep obeying belongs here instead.
+
+## When to write one
+
+- A `design.md` makes a choice that later changes will have to follow (a crate boundary, a numeric rule, a protocol).
+- A decision made in chat or review would otherwise live only in someone's memory.
+- A later change wants to break an existing ADR. Write a new ADR that supersedes it; never edit the old one's decision.
+
+## Format
+
+Copy `template.md`. Keep each ADR under a page. Number them in order and never reuse a number.
+
+Status is one of: Proposed, Accepted, Superseded by NNNN, Deprecated.
+
+## Enforce what can be checked
+
+If an ADR's rule can be checked by a machine, add a fitness check to CI and name the ADR in the check's failure message. The ADR's "Enforced by" line points back to the check. Rules nobody checks drift, and agents drift fastest.
+
+## Index
+
+| ADR | Decision | Status | Enforced by |
+| --- | --- | --- | --- |
+| [0001](0001-record-decisions-as-adrs.md) | Record cross-change decisions as ADRs | Accepted | Review |
+| [0002](0002-rust-wasm-webgpu-stack.md) | Rust rules, WebAssembly in the browser, WebGPU rendering | Accepted | CI wasm32 build |
+| [0003](0003-pure-rules-crate.md) | The rules crate is pure: no I/O, no dependencies | Accepted | `scripts/fitness/rules-crate-purity.sh` |
+| [0004](0004-integer-only-rules-math.md) | Rules math is integer-only | Accepted | `scripts/fitness/rules-crate-purity.sh` |
+| [0005](0005-injected-seeded-dice.md) | Dice are passed in, from an in-house SplitMix64 | Accepted | Rules crate tests |
+| [0006](0006-server-authoritative-dice.md) | The server is authoritative and holds the dice seed | Accepted | Not yet (no server) |
+| [0007](0007-d6-hit-harm-save-chain.md) | Keep the d6 hit, harm, save chain | Accepted | Specs |
+| [0008](0008-two-prs-per-rules-change.md) | Two PRs per rules change | Accepted | Review |
