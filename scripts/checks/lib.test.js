@@ -194,3 +194,68 @@ test('changedProtectedTests ignores whitespace, catches edits and removals', () 
   assert.deepEqual(lib.changedProtectedTests(mk('assert!(x);'), mk('assert!(true);'), prot), ['save_fails']);
   assert.deepEqual(lib.changedProtectedTests(mk('assert!(x);'), new Map(), prot), ['save_fails']);
 });
+
+test('tierOf reads one tier label', () => {
+  assert.equal(lib.tierOf(['spec', 'tier-2']), 2);
+  assert.equal(lib.tierOf(['spec']), null);
+  assert.equal(lib.tierOf(['tier-0', 'tier-1']), 'many');
+});
+
+test('tierProblems enforces each tier', () => {
+  const spec = { kind: 'spec', specChanges: ['c'], codeChanges: [] };
+  const code = { kind: 'code', specChanges: [], codeChanges: ['c'] };
+  const other = { kind: 'other', specChanges: [], codeChanges: [] };
+  assert.deepEqual(lib.tierProblems(1, spec, { body: 'Refs #7' }), []);
+  assert.equal(lib.tierProblems(1, spec, { body: '' }).length, 1);
+  assert.deepEqual(lib.tierProblems(1, code, { body: 'Closes #7' }), []);
+  assert.equal(lib.tierProblems(1, code, { body: 'Refs #7' }).length, 1);
+  assert.equal(lib.tierProblems(1, other, {}).length, 1);
+  assert.equal(lib.tierProblems(0, spec, { body: 'Refs #7' }).length, 1);
+  assert.deepEqual(lib.tierProblems(0, other, { files: [{ status: 'M', path: 'README.md' }] }), []);
+  assert.equal(lib.tierProblems(0, other, { files: [{ status: 'M', path: 'openspec/specs/a/spec.md' }] }).length, 1);
+  assert.equal(lib.tierProblems(0, other, { changedTests: ['save_fails'] }).length, 1);
+  assert.equal(lib.tierProblems(2, spec, { body: 'Refs #7' }).length, 1);
+  assert.deepEqual(lib.tierProblems(2, spec, { body: 'Refs #7\nDesign review: https://example.com/notes' }), []);
+  assert.deepEqual(lib.tierProblems(2, spec, { body: 'Refs #7', files: [{ status: 'A', path: 'docs/decisions/0020-x.md' }] }), []);
+});
+
+test('reviewChange checks size, pillar, collisions and conventions', () => {
+  const okProposal = '# Proposal\n\nPillars served: 1.\n';
+  const delta = `## ADDED Requirements
+
+### Requirement: Rounds
+A match SHALL last N rounds and MUST end.
+
+#### Scenario: Test 1
+- **GIVEN** x
+- **THEN** y
+
+### Requirement: Save
+Saves SHALL work.
+
+#### Scenario: Save fails
+- **WHEN** x
+- **THEN** y
+
+## MODIFIED Requirements
+
+### Requirement: Order of rolls
+Rolls SHALL go in order, unlike the Toughness rule.
+
+#### Scenario: Only hits roll to harm
+- **WHEN** x
+- **THEN** y
+`;
+  const r = lib.reviewChange(
+    { name: 'c', proposal: okProposal + 'x\n'.repeat(70), tasks: '- [ ] t\n'.repeat(16), deltas: { 'openspec/changes/c/specs/attack/spec.md': delta } },
+    { 'openspec/specs/attack/spec.md': LIVING },
+    { 'openspec/changes/other/specs/attack/spec.md': DELTA.replace('## ADDED', '## X') },
+  );
+  assert.deepEqual(r.problems.map((p) => p.match(/already exists|also changed/)[0]), ['already exists', 'also changed']);
+  const w = r.warnings.join('\n');
+  for (const re of [/proposal\.md is 73 lines/, /16 tasks/, /"Rounds" has 2 SHALL/, /needs WHEN and THEN/, /named for the case/, /Toughness/]) assert.match(w, re);
+  const bare = lib.reviewChange({ name: 'c', proposal: '# Proposal\n', tasks: '', deltas: {} }, {}, {});
+  assert.match(bare.problems[0], /pillar/);
+  const heading = lib.reviewChange({ name: 'c', proposal: '## Pillar\n\n2 (position shifts the odds)\n', tasks: '', deltas: {} }, {}, {});
+  assert.deepEqual(heading.problems, []);
+});

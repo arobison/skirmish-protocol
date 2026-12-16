@@ -208,7 +208,9 @@ jobs:
                clear message. After the first commit, push the branch with
                `git push -u origin auto-build/${{ inputs.change }}` and open a
                DRAFT PR to main with `gh pr create --draft`, so work is never
-               lost and there is a PR to ask on. Push again after each commit.
+               lost and there is a PR to ask on. Start its body with
+               `Closes #N` (the issue from step 2), because the tier check
+               (ADR 0013) requires it on a code PR. Push again after each commit.
             4. Never work around the spec. If it is wrong or incomplete in a
                way the stop rule covers, stop and ask. Only when the fix is
                already settled (an obvious typo, or an answer given on the PR)
@@ -235,6 +237,11 @@ jobs:
                commits and why, and the line
                "Built by the auto-build workflow: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}".
                If you archived and everything passed, run `gh pr ready`.
+
+            CI checks every code PR (ADR 0013): each scenario needs a test
+            named after it as AGENTS.md says, and the PR must not edit what
+            judges it. Read the "Process checks" and "Judge check" results
+            with `gh pr view --json statusCheckRollup` before you finish.
 
             Do not merge anything. Do not edit .github/, other changes'
             folders, docs/decisions/ or AGENTS.md. Do not push to any branch

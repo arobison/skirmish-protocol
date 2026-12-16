@@ -17,6 +17,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: process-checks-${{ github.event.pull_request.number || github.sha }}
@@ -37,3 +38,43 @@ jobs:
         with:
           node-version: "22"
       - run: node scripts/checks/run.js scenarios
+
+  tier:
+    name: Risk tier (ADR 0013)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node scripts/checks/run.js tier
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  spec-review:
+    name: Spec PR pre-review (ADR 0013)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install OpenSpec CLI
+        env:
+          OPENSPEC_TELEMETRY: "0"
+        run: npm install -g @fission-ai/openspec@2.4.1
+      - run: node scripts/checks/run.js spec-review
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

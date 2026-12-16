@@ -1,18 +1,22 @@
 # Judge check (ADR 0013): a code PR can't edit the checks that judge it.
 #
-# Why pull_request_target: a PR's own workflow files run on `pull_request`,
-# so a PR could delete or loosen this check in the same diff. This trigger
-# runs the workflow and the check script from main. The PR's code is only
-# read with git, never built or run, and the token is read-only, so running
-# it for fork PRs is safe.
+# The check script always comes from the base branch (main), never from the
+# PR, so a PR can't loosen it in the same diff. The PR's code is only read
+# with git, never built or run.
 #
-# A PR that changes this file or scripts/checks/ is checked by the version on
-# main. Changes to the check take effect after they merge.
+# Why not pull_request_target: GitHub blocks that trigger on public
+# repositories unless an Actions policy allows it. With `pull_request`, a PR
+# could still edit this workflow file itself; the base-branch script flags
+# that edit, CODEOWNERS asks for the owner's review, and on an organization
+# this check should be required in branch protection.
+#
+# A PR that changes scripts/checks/ is checked by the version on main.
+# Changes to the check take effect after they merge.
 
 name: Judge check
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened, labeled, unlabeled, ready_for_review]
 
 permissions:

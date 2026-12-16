@@ -58,7 +58,19 @@ Skirmish Protocol is an original turn-based tactical battle game, built with spe
 - One intent you can state in one sentence ("Resolve an attack", "Add charge moves").
 - Reviewable in one sitting. Split it if it passes about 15 tasks, reads like a list of unrelated features, or half the tasks could ship on their own.
 - Match the ceremony to the stakes. Typo fixes, dependency bumps and visual tweaks don't need a change.
-- Keep artifacts short. The proposal should stay under about 60 lines.
+- Keep artifacts short. The proposal should stay under about 60 lines and tasks.md under about 15 tasks. CI warns past either (ADR 0013); split the change or say in the PR why not.
+
+## Risk tiers
+
+Every PR carries one tier label (ADR 0013). CI checks it and the PR template explains it.
+
+| Tier | When | What it needs |
+| --- | --- | --- |
+| `tier-0` | No observable behavior change: refactors, tooling, docs, bug fixes that restore specified behavior | One PR. No requirement changes, no changes to approved scenario tests |
+| `tier-1` | New or changed behavior | Spec PR (`Refs #N`), then code PR (`Closes #N`) |
+| `tier-2` | Tier 1 plus a new public interface or data format, impact on other teams, or high uncertainty | Tier 1, and the spec PR adds an ADR or a `Design review: <link>` line |
+
+The test is whether observable behavior changes, not what the work is called. A bug fix that changes output or error messages is tier 1. A code PR with no label takes its spec PR's tier.
 
 ## Reviewing and working the loop
 
@@ -68,10 +80,11 @@ Skirmish Protocol is an original turn-based tactical battle game, built with spe
 - **Check the design against the specs.** If a design decision changes observable behavior the spec doesn't mention, fix the spec.
 - **When implementation finds a gap, update the spec first,** get it re-approved, then continue coding. Never work around a spec.
 - **`openspec validate --strict` checks structure only,** not correctness. `/openspec-verify-change` warns but doesn't block.
+- **CI pre-reviews spec PRs** (ADR 0013): `openspec validate --strict`, `Refs #N`, a named pillar, ADDED requirements that already exist, requirements another approved change also modifies, and warnings for size, SHALL/MUST count, WHEN/THEN steps, other games' terms and more than two open spec PRs. Fix those before asking a person to review, so review covers intent only.
 - **Two PRs per rules change.** The spec PR holds the proposal, specs, design and tasks, and merges when the team approves it at review. That merge is the approval and the signal to start building. The code PR holds the implementation, any spec fixes found while building, and the archive. It merges only after verify and archive, so `openspec/specs/` on `main` always matches the code. Why: dependent changes need the approved spec on `main` to plan against, and a merge is a clearer approval than a comment on a draft. (`add-attack-resolution` already follows this: its spec merged in #1 and its code PR is #2.)
 - **One PR for small changes.** A change that adds or modifies no requirement skips the spec PR and ships code, verify and archive in one PR.
 - **A change folder on `main` without a merged code PR is approved, unbuilt work.** Agents may read it to plan dependent changes. Only its own code PR implements it.
-- **A change can't edit what judges it** (ADR 0013). A code PR may not touch `.github/`, `scripts/fitness/`, `scripts/checks/`, `docs/decisions/` or `AGENTS.md`, may not change the living specs except by archiving, and may change its own proposal, design, specs or the test of an approved scenario only in a `spec:` commit. Tests for scenarios the approved change MODIFIED or REMOVED may change with the code. `judge-check.yml` enforces this from `main`. If one of these needs to change, stop and ask; the owner changes it in its own PR.
+- **A change can't edit what judges it** (ADR 0013). A code PR may not touch `.github/`, `scripts/fitness/`, `scripts/checks/`, `docs/decisions/` or `AGENTS.md`, may not change the living specs except by archiving, and may change its own proposal, design, specs or the test of an approved scenario only in a `spec:` commit. Tests for scenarios the approved change MODIFIED or REMOVED may change with the code. `judge-check.yml` enforces this with the check script from `main`. If one of these needs to change, stop and ask; the owner changes it in its own PR.
 - **Spec fixes found while building** go on the code PR as separate commits whose message starts with `spec:`, and need the change owner's approval before the code PR merges.
 - **One thread per change, start to finish.** One agent session (one thread, one code branch) owns a change from explore through the spec PR, apply, verify and archive. Run each later step for that change in the same thread rather than starting a new one. Why: a new session can't reliably push to another session's branch, so it opens an extra PR; that is how `add-attack-resolution` ended up with PRs #2, #3 and #5.
 - **Auto-build: label a spec PR `spec` to have it built on merge.** When the owner merges it, `.github/workflows/auto-build.yml` runs Claude Code to apply, check, verify and archive the change, and opens the code PR on `auto-build/<change>`. It archives only when verify is clean, it made no `spec:` commits and no question is open; otherwise the code PR stays a draft. Don't also build a labeled change in an agent session, or there will be two code PRs. See ADR 0009.

@@ -276,7 +276,126 @@ function parseNameStatus(text) {
     });
 }
 
+
+// ---------- tiers and spec PR pre-review ----------
+
+const TIER_LABELS = ['tier-0', 'tier-1', 'tier-2'];
+
+function tierOf(labels) {
+  const t = labels.filter((l) => TIER_LABELS.includes(l));
+  return t.length === 1 ? Number(t[0].slice(5)) : t.length ? 'many' : null;
+}
+
+const refsIssue = (body) => (body.match(/\bRefs:?\s+#(\d+)/i) || [])[1] || null;
+const closesIssue = (body) => (body.match(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(\d+)/i) || [])[1] || null;
+
+// Tier rules (ADR 0013). cls from classify(); tier 0, 1 or 2.
+// opts: { body, files, changedTests: protected scenario tests the PR changes }
+function tierProblems(tier, cls, opts) {
+  const p = [];
+  const { body = '', files = [], changedTests = [] } = opts;
+  if (cls.kind === 'mixed') {
+    p.push(`This PR both proposes ${cls.specChanges.join(', ')} and builds ${cls.codeChanges.join(', ')}. Spec and code go in separate PRs (ADR 0008).`);
+  }
+  if (tier === 0) {
+    if (cls.kind === 'spec' || cls.kind === 'code') {
+      p.push(`A ${cls.kind} PR for an OpenSpec change is tier 1 or 2. Tier 0 is for work with no observable behavior change.`);
+    }
+    for (const f of files) {
+      if (/^openspec\/specs\//.test(f.path) || /^openspec\/changes\/.+\/specs\//.test(f.path)) {
+        p.push(`Tier 0 can't add or change requirements, but this PR changes ${f.path}. Relabel it tier-1 and use a spec PR.`);
+      }
+    }
+    for (const s of changedTests) {
+      p.push(`Tier 0 can't change the test for approved scenario "${s}". If behavior changes, it's tier 1.`);
+    }
+  } else if (tier === 1 || tier === 2) {
+    if (cls.kind === 'other' || cls.kind === 'small') {
+      p.push(`A tier ${tier} PR is either a spec PR (adds openspec/changes/<change>/proposal.md) or a code PR for an approved change on main. This PR is neither. If no behavior changes, label it tier-0.`);
+    }
+    if (cls.kind === 'spec' && !refsIssue(body)) p.push('A spec PR says "Refs #N" for its intent issue.');
+    if (cls.kind === 'code' && !closesIssue(body)) p.push('A code PR says "Closes #N" for its intent issue, so the issue closes when it merges.');
+    if (tier === 2 && cls.kind === 'spec') {
+      const adr = files.some((f) => /^docs\/decisions\/\d{4}-.+\.md$/.test(f.path) && f.status !== 'D');
+      if (!adr && !/design review:?\s*\S+/i.test(body)) {
+        p.push('A tier 2 spec PR adds an ADR in docs/decisions/ or links its design review with a "Design review: <link>" line.');
+      }
+    }
+  }
+  return p;
+}
+
+// Terms from other games that must not appear in our specs (AGENTS.md).
+const FOREIGN_TERMS = [
+  'Warhammer', 'Space Marine', 'Stratagem', 'Ballistic Skill', 'Weapon Skill', 'Toughness',
+  'Feel No Pain', 'Invulnerable save', 'wound roll', 'Battle-shock', 'Command Point',
+];
+
+// Pre-review of one change in a spec PR. Returns { problems, warnings }.
+// change: { name, proposal, tasks, deltas: {path: md} }
+// living: { 'openspec/specs/<cap>/spec.md': md } on the base branch
+// others: { 'openspec/changes/<other>/specs/<cap>/spec.md': md } on the base branch
+function reviewChange(change, living, others) {
+  const problems = [];
+  const warnings = [];
+  const proposalLines = change.proposal.replace(/\n+$/, '').split('\n').length;
+  if (proposalLines > 60) {
+    warnings.push(`${change.name}: proposal.md is ${proposalLines} lines (aim for about 60). Split the change, or say in the PR why it can't be.`);
+  }
+  const tasks = (change.tasks.match(/^\s*- \[[ xX]\]/gm) || []).length;
+  if (tasks > 15) {
+    warnings.push(`${change.name}: tasks.md has ${tasks} tasks (aim for 15 or fewer). Split it if half the tasks could ship on their own.`);
+  }
+  if (!/pillars?\b[^\n]*\d/i.test(change.proposal) && !/^##\s*Pillar[^\n]*\n+[^\n]*\d/im.test(change.proposal)) {
+    problems.push(`${change.name}: proposal.md doesn't name a docs/vision.md pillar (for example "Pillars served: 1").`);
+  }
+  const capOf = (p) => (p.match(/\/specs\/([^/]+)\/spec\.md$/) || [])[1];
+  const livingReqs = {};
+  for (const [p, md] of Object.entries(living)) livingReqs[capOf(p)] = new Set(parseSpec(md).map((r) => r.name));
+  const otherMods = {};
+  for (const [p, md] of Object.entries(others)) {
+    const other = p.split('/')[2];
+    for (const r of parseSpec(md)) {
+      if (r.section === 'MODIFIED' || r.section === 'REMOVED' || r.section === 'RENAMED') {
+        otherMods[`${capOf(p)}/${r.name}`] = other;
+      }
+    }
+  }
+  for (const [p, md] of Object.entries(change.deltas)) {
+    const cap = capOf(p);
+    for (const term of FOREIGN_TERMS) {
+      if (new RegExp(`\\b${term}\\b`, 'i').test(md)) warnings.push(`${p}: "${term}" is another game's term. Use the glossary in openspec/config.yaml.`);
+    }
+    for (const r of parseSpec(md)) {
+      if (r.section === 'ADDED' && livingReqs[cap] && livingReqs[cap].has(r.name)) {
+        problems.push(`${p}: "${r.name}" already exists in openspec/specs/${cap}. Use MODIFIED and copy the whole requirement.`);
+      }
+      const key = `${cap}/${r.name}`;
+      if (r.section !== 'ADDED' && otherMods[key]) {
+        problems.push(`${p}: "${r.name}" is also changed by approved change ${otherMods[key]}. Two open changes may not modify the same requirement.`);
+      }
+      if (r.section === 'ADDED' || r.section === 'MODIFIED') {
+        const n = (r.text.match(/\b(SHALL|MUST)\b/g) || []).length;
+        if (n !== 1) warnings.push(`${p}: requirement "${r.name}" has ${n} SHALL/MUST. One behavior per requirement: split it.`);
+        if (!r.scenarios.length) warnings.push(`${p}: requirement "${r.name}" has no scenario.`);
+        for (const s of r.scenarios) {
+          if (!/\bWHEN\b/.test(s.text) || !/\bTHEN\b/.test(s.text)) warnings.push(`${p}: scenario "${s.name}" needs WHEN and THEN steps.`);
+          if (/^(test|scenario|case|example)\s*\d+$/i.test(s.name)) warnings.push(`${p}: scenario "${s.name}" should be named for the case it covers.`);
+        }
+      }
+    }
+  }
+  return { problems, warnings };
+}
+
 module.exports = {
+  TIER_LABELS,
+  tierOf,
+  refsIssue,
+  closesIssue,
+  tierProblems,
+  reviewChange,
+  FOREIGN_TERMS,
   slug,
   parseSpec,
   matchBrace,
