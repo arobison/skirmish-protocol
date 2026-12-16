@@ -56,4 +56,4 @@ The verify workflow is not in OpenSpec's default `core` profile. If you re-run `
 
 ## Status
 
-Repository and OpenSpec set up. Stack: Rust, compiled to WebAssembly for the browser, with WebGPU rendering and online multiplayer. First change in progress: `add-attack-resolution`.
+Repository and OpenSpec set up. Stack: Rust, compiled to WebAssembly for the browser, with WebGPU rendering and online multiplayer. First change, `add-attack-resolution` (dice and attack resolution), is built and archived in `openspec/specs/`. Next: `add-turn-sequence` (see `docs/roadmap.md`).

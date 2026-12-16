@@ -68,6 +68,7 @@ Skirmish Protocol is an original turn-based tactical battle game, built with spe
 - **One PR for small changes.** A change that adds or modifies no requirement skips the spec PR and ships code, verify and archive in one PR.
 - **A change folder on `main` without a merged code PR is approved, unbuilt work.** Agents may read it to plan dependent changes. Only its own code PR implements it.
 - **Spec fixes found while building** go on the code PR as separate commits whose message starts with `spec:`, and need the change owner's approval before the code PR merges.
+- **One thread per change, start to finish.** One agent session (one thread, one code branch) owns a change from explore through the spec PR, apply, verify and archive. Run each later step for that change in the same thread rather than starting a new one. Why: a new session can't reliably push to another session's branch, so it opens an extra PR; that is how `add-attack-resolution` ended up with PRs #2, #3 and #5.
 - **Use stacked PRs to split a large code PR into layers,** never to start code before its spec PR merges.
 - **Raise stale approvals.** A change on `main` for more than two review meetings without an open code PR is discussed at the next meeting: build it, revise it, or remove it.
 - **Don't let two open changes modify the same requirement.**
