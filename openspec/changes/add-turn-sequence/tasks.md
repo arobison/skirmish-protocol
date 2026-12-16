@@ -14,8 +14,8 @@
 
 ## 3. Rounds and match end
 
-- [ ] 3.1 Implement round change with the alternating first player and the round-ended event; verify with tests for "Five-round alternation", "Alternation ignores how the round ended", "Report between rounds" and "Report before the match ends"
-- [ ] 3.2 Implement match end after the last round and on elimination, and reject every order after the end; verify with tests for "Last round ends the match", "One-round match", "Both sides survive", "Last unit destroyed mid-round", "Both sides wiped out together" and "Pass after the end"
+- [x] 3.1 Implement round change with the alternating first player and the round-ended event; verify with tests for "Five-round alternation", "Alternation ignores how the round ended", "Report between rounds" and "Report before the match ends"
+- [x] 3.2 Implement match end after the last round and on elimination, and reject every order after the end; verify with tests for "Last round ends the match", "One-round match", "Both sides survive", "Last unit destroyed mid-round", "Both sides wiped out together" and "Pass after the end"
 
 ## 4. Random play, replay and docs
 

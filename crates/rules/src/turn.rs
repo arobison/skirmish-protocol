@@ -1134,4 +1134,199 @@ mod tests {
             ]
         );
     }
+
+    /// The current player passes until the round changes or the match ends.
+    fn pass_round(game: &mut Match) -> Vec<Event> {
+        let round = game.round();
+        let mut events = Vec::new();
+        while let Some(player) = game.turn() {
+            if game.round() != round {
+                break;
+            }
+            events.extend(ok(game, pass(player)));
+        }
+        events
+    }
+
+    /// Passes every round until the match ends.
+    fn pass_to_the_end(game: &mut Match) -> Vec<Event> {
+        let mut events = Vec::new();
+        while game.turn().is_some() {
+            events.extend(pass_round(game));
+        }
+        events
+    }
+
+    fn rounds_started(events: &[Event]) -> Vec<(u32, Player)> {
+        events
+            .iter()
+            .filter_map(|e| match *e {
+                Event::RoundStarted {
+                    round,
+                    first_player,
+                } => Some((round, first_player)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    // Requirement: First player alternates each round
+
+    #[test]
+    fn five_round_alternation() {
+        let mut game = start(rounds(5), &units(1, 1, 0), A);
+        assert_eq!(game.first_player(), A);
+        let events = pass_to_the_end(&mut game);
+        assert_eq!(rounds_started(&events), [(2, B), (3, A), (4, B), (5, A)]);
+    }
+
+    #[test]
+    fn alternation_ignores_how_the_round_ended() {
+        let mut game = start(rounds(5), &units(1, 1, 1), A);
+        ok(&mut game, step(A, 0));
+        ok(&mut game, step(B, 1));
+        assert_eq!((game.round(), game.first_player()), (2, B));
+        ok(&mut game, pass(B));
+        let events = ok(&mut game, pass(A));
+        assert_eq!(rounds_started(&events), [(3, A)]);
+        assert_eq!(game.turn(), Some(A));
+    }
+
+    // Requirement: Round end is reported
+
+    #[test]
+    fn report_between_rounds() {
+        let mut game = start(rounds(5), &units(1, 1, 1), A);
+        pass_round(&mut game);
+        let events = pass_round(&mut game);
+        assert!(events.windows(2).any(|pair| pair
+            == [
+                Event::RoundEnded { round: 2 },
+                Event::RoundStarted {
+                    round: 3,
+                    first_player: A
+                }
+            ]));
+    }
+
+    #[test]
+    fn report_before_the_match_ends() {
+        let mut game = start(rounds(5), &units(1, 1, 1), A);
+        let events = pass_to_the_end(&mut game);
+        assert_eq!(
+            events[events.len() - 2..],
+            [
+                Event::RoundEnded { round: 5 },
+                Event::MatchEnded {
+                    result: MatchResult { winner: None }
+                },
+            ]
+        );
+    }
+
+    // Requirement: Fixed number of rounds
+
+    #[test]
+    fn last_round_ends_the_match() {
+        let mut game = start(rounds(5), &units(2, 2, 1), A);
+        let events = pass_to_the_end(&mut game);
+        assert_eq!(game.round(), 5);
+        assert_eq!(game.turn(), None);
+        assert!(game.result().is_some());
+        assert!(!rounds_started(&events).iter().any(|&(r, _)| r == 6));
+    }
+
+    #[test]
+    fn one_round_match() {
+        let mut game = start(rounds(1), &units(1, 1, 1), A);
+        ok(&mut game, pass(A));
+        let events = ok(&mut game, pass(B));
+        assert_eq!(
+            events[1..],
+            [
+                Event::RoundEnded { round: 1 },
+                Event::MatchEnded {
+                    result: MatchResult { winner: None }
+                },
+            ]
+        );
+        assert_eq!(game.round(), 1);
+    }
+
+    // Requirement: Match end without a winner
+
+    #[test]
+    fn both_sides_survive() {
+        let mut game = start(rounds(5), &units(2, 2, 1), A);
+        // Every unit activates every round; nobody is destroyed.
+        while let Some(player) = game.turn() {
+            let unit = game.eligible_units(player)[0];
+            ok(&mut game, step(player, unit.0));
+        }
+        assert_eq!(game.round(), 5);
+        assert_eq!(game.result(), Some(MatchResult { winner: None }));
+        assert!(game.units().iter().all(|u| !u.destroyed()));
+    }
+
+    // Requirement: A side with no units left loses
+
+    #[test]
+    fn last_unit_destroyed_mid_round() {
+        // A: X=0 can destroy. B: 1 and 2 cannot act.
+        let setup = [
+            UnitSetup::with_test_actions(A, 3, true),
+            UnitSetup::with_test_actions(B, 0, false),
+            UnitSetup::with_test_actions(B, 0, false),
+        ];
+        let mut game = start(rounds(5), &setup, A);
+        ok(&mut game, act(A, 0, destroy(2)));
+        ok(&mut game, end(A));
+        pass_round(&mut game);
+        pass_round(&mut game);
+        assert_eq!((game.round(), game.turn()), (3, Some(A)));
+        let events = ok(&mut game, act(A, 0, destroy(1)));
+        assert!(!events.contains(&Event::RoundEnded { round: 3 }));
+        assert_eq!(
+            events[events.len() - 3..],
+            [
+                Event::UnitDestroyed { unit: UnitId(1) },
+                Event::ActivationEnded { unit: UnitId(0) },
+                Event::MatchEnded {
+                    result: MatchResult { winner: Some(A) }
+                },
+            ]
+        );
+        assert_eq!(game.result(), Some(MatchResult { winner: Some(A) }));
+        assert_eq!(game.turn(), None);
+    }
+
+    #[test]
+    fn both_sides_wiped_out_together() {
+        let mut game = start(rounds(5), &units(1, 1, 1), A);
+        let blast = Action::Test(TestAction::DestroyWithSelf(UnitId(1)));
+        let events = ok(&mut game, act(A, 0, blast));
+        assert!(events.contains(&Event::UnitDestroyed { unit: UnitId(0) }));
+        assert!(events.contains(&Event::UnitDestroyed { unit: UnitId(1) }));
+        assert_eq!(
+            events.last(),
+            Some(&Event::MatchEnded {
+                result: MatchResult { winner: None }
+            })
+        );
+        assert_eq!(game.result(), Some(MatchResult { winner: None }));
+    }
+
+    // Requirement: No orders after the match ends
+
+    #[test]
+    fn pass_after_the_end() {
+        let mut game = start(rounds(1), &units(1, 1, 1), A);
+        pass_to_the_end(&mut game);
+        let result = game.result();
+        assert!(result.is_some());
+        for player in [A, B] {
+            assert_eq!(rejected(&mut game, pass(player)), OrderError::MatchOver);
+        }
+        assert_eq!(game.result(), result);
+    }
 }
