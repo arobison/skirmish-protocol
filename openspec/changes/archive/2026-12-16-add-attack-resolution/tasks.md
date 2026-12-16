@@ -24,7 +24,7 @@
 ## 5. Saves and damage
 
 - [x] 5.1 Implement the save target (Penetration worsens Armor, Ward as a floor) and the save roll (no modifiers, natural 1 fails, worse than 6+ fails); verify with one test per scenario under the four save requirements
-- [x] 5.2 Implement damage allocation (damaged models first, excess lost, stop when the unit is destroyed); verify with tests for "Damage builds up on one model", "Damage goes to the damaged model first", "Overkill on one model" and "Unit destroyed before all saves are rolled"
+- [x] 5.2 Implement damage allocation (damaged models first, least Health then unit order, excess lost, stop when the unit is destroyed); verify with tests for "Damage builds up on one model", "Damage goes to the damaged model first", "Undamaged unit loses its first model first", "Several damaged models", "Overkill on one model" and "Unit destroyed before all saves are rolled"
 
 ## 6. Full attack sequence
 
