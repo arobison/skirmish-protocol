@@ -331,7 +331,11 @@ async function main({ github, context, core, getOctokit }) {
     core.warning('PROJECT_TOKEN is empty, so the Project was not updated. Add the ORG_EMULATION_PROJECT_TOKEN repo secret (ADR 0010).');
     return;
   }
-  const gql = getOctokit(token).graphql;
+  // A GraphQL client that sends the Project token instead of GITHUB_TOKEN.
+  // (getOctokit is only injected by github-script v9+.)
+  const gql = typeof getOctokit === 'function'
+    ? getOctokit(token).graphql
+    : new github.constructor({ auth: token }).graphql;
   let project = await loadProject(gql, process.env.PROJECT_OWNER_TYPE, process.env.PROJECT_OWNER, Number(process.env.PROJECT_NUMBER));
   project = await ensureFields(gql, project, core, dryRun);
   await syncProject(gql, project, planned, core, dryRun);
