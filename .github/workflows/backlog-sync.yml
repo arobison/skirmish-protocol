@@ -76,4 +76,4 @@ jobs:
         with:
           script: |
             const sync = require(`${process.env.GITHUB_WORKSPACE}/scripts/backlog/sync.js`);
-            await sync.main({ github, context, core, getOctokit });
+            await sync.main({ github, context, core });
