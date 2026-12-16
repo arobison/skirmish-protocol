@@ -38,6 +38,10 @@ Every proposal names the pillar it serves. A change that works against a pillar 
 
 The core attack roll (hit, harm, save, damage on d6) is deliberately familiar (ADR 0007). Differences go elsewhere.
 
+## Monetization
+
+Army collection and unlocks are wanted later, possibly with microtransactions. **Paid unlocks are cosmetic only and never change power.** Why: anything that buys power breaks pillar 4 (fair online play).
+
 ## Non-goals (for now)
 
 - **Single-player campaign.** Out for now.
@@ -50,6 +54,7 @@ The core attack roll (hit, harm, save, damage on d6) is deliberately familiar (A
 The first release worth playtesting with other people:
 
 - Online 1v1 from day one, server-authoritative (ADR 0006).
+- An AI opponent (1vAI), so players can practice alone and developers can playtest without a second person. It plays through the same rules and sees only what a player would see: no seed, no hidden information. A simple, readable opponent is enough at first; a strong one is not a first-playable goal.
 - Two factions and one map.
 - Alternating unit activations over a fixed number of rounds.
 - Movement, shooting, close combat and objectives, enough to win or lose a match.
@@ -59,7 +64,6 @@ Unit counts per side are not decided. Find them by playtesting against pillars 1
 
 ## Open questions
 
-- **AI opponent.** Not decided. Without one, every playtest needs two people, and a new player can't practice alone.
-- **Army collection, unlocks and monetization.** Wanted later. Recommendation: unlocks give options or cosmetics, never more power than an opponent can field, or they break pillar 4. Decide before the first change that touches army building.
+- **Earned (non-paid) unlocks.** Can progression unlock units or wargear that change power, or only options of equal strength? Decide before the first change that touches army building.
 - **Unit count per side**, to be found in playtests.
 - **Setting details:** faction names and themes.
