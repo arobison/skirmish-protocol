@@ -816,6 +816,7 @@ mod tests {
         );
     }
 
+    // Scenario: Opponent's unit
     #[test]
     fn opponents_unit() {
         let mut game = start(rounds(5), &units(1, 1, 1), A);
@@ -1015,6 +1016,7 @@ mod tests {
 
     // Requirement: Orders out of turn are rejected
 
+    // Scenario: Player B orders on player A's turn
     #[test]
     fn player_b_orders_on_player_as_turn() {
         let mut game = start(rounds(5), &units(1, 1, 1), A);
