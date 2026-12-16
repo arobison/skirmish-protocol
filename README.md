@@ -35,6 +35,9 @@ The loop for each change:
 | `openspec/specs/` | The current, agreed behavior of the game |
 | `openspec/changes/` | Proposed changes in progress |
 | `openspec/changes/archive/` | Completed changes |
+| `docs/vision.md`, `docs/roadmap.md` | What the game is for, its design pillars, and the planned order of changes |
+| `docs/decisions/` | Architecture decision records (ADRs): decisions every later change must follow |
+| `scripts/fitness/` | CI checks that enforce ADRs (run by `.github/workflows/fitness.yml`) |
 | `openspec/config.yaml` | OpenSpec settings and project-wide constraints, game glossary and artifact rules |
 | `AGENTS.md` | How to write and review specs, with sources (`CLAUDE.md` imports it) |
 | `.agents/skills/`, `.claude/skills/` | OpenSpec agent skills: explore, propose, apply, verify, archive, plus update-change and sync-specs |

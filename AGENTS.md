@@ -6,6 +6,12 @@ Guidance for AI agents and people working in this repository. Read it before wri
 
 Skirmish Protocol is an original turn-based tactical battle game, built with spec-driven development (SDD) using [OpenSpec](https://github.com/Fission-AI/OpenSpec). No feature is built until its spec exists and has been reviewed. See `README.md` for the workflow commands. Project-wide constraints, the glossary of game terms, and per-artifact rules are in `openspec/config.yaml`.
 
+## Read before proposing
+
+1. `docs/vision.md`: what the game is for, its design pillars and non-goals. Every proposal says which pillar it serves; a change that works against a pillar needs the owner's sign-off first.
+2. `docs/roadmap.md`: the planned order of changes. Start explore from the next item, not a blank page.
+3. `docs/decisions/`: architecture decision records (ADRs). A `design.md` must not contradict an Accepted ADR. To change one, write a new ADR that supersedes it.
+
 ## Where things go
 
 | Content | Location |
@@ -16,6 +22,10 @@ Skirmish Protocol is an original turn-based tactical battle game, built with spe
 | The implementation checklist | `openspec/changes/<change>/tasks.md` |
 | Agreed behavior of the shipped game | `openspec/specs/` (written only by archive) |
 | Game terms | Glossary in `openspec/config.yaml` |
+| What the game is for: pitch, audience, pillars, non-goals | `docs/vision.md` |
+| The planned order of upcoming changes | `docs/roadmap.md` |
+| Decisions that later changes must obey, and why | `docs/decisions/` (ADRs) |
+| CI checks that enforce an ADR | `scripts/fitness/`, run by `.github/workflows/fitness.yml` |
 | Unit stat lines, factions, scenarios | Data files, not specs |
 | Visual design system (colors, type) | A root `DESIGN.md` if one is added, outside `openspec/` |
 

@@ -22,6 +22,10 @@ context: |
   - Health: damage a model can take before it is destroyed
   - Natural roll: the number a die shows before any modifier
 
+  Before proposing, read docs/vision.md (pillars, non-goals) and docs/roadmap.md.
+  Every proposal names the pillar it serves. Every design.md follows the Accepted
+  ADRs in docs/decisions/; changing one takes a new superseding ADR.
+
 # Project context (optional)
 # Add only constraints that should guide OpenSpec artifacts and workflows.
 # Include constraints an agent cannot infer by reading the code.
@@ -34,6 +38,7 @@ context: |
 rules:
   proposal:
     - Keep it under about 60 lines; state what is out of scope
+    - Name the docs/vision.md pillar this change serves
   specs:
     - One behavior per requirement, with one SHALL or MUST
     - Describe observable game behavior only; test methods, dice injection and code structure go in design.md
@@ -42,6 +47,8 @@ rules:
     - Use the glossary terms exactly; never use terms or wording from any existing game
   design:
     - Record alternatives considered for each decision
+    - Name the docs/decisions ADRs this design relies on; never contradict an Accepted one
+    - If a decision here binds later changes, add a new ADR for it in the same PR
 
 # Per-artifact rules (optional)
 # Add custom rules for specific artifacts.
