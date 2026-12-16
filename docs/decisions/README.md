@@ -30,3 +30,4 @@ If an ADR's rule can be checked by a machine, add a fitness check to CI and name
 | [0006](0006-server-authoritative-dice.md) | The server is authoritative and holds the dice seed | Accepted | Not yet (no server) |
 | [0007](0007-d6-hit-harm-save-chain.md) | Keep the d6 hit, harm, save chain | Accepted | Specs |
 | [0008](0008-two-prs-per-rules-change.md) | Two PRs per rules change | Accepted | Review |
+| [0010](0010-orders-in-events-out.md) | Change match state only through validated orders | Accepted | Review, random-order property test |
