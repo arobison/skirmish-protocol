@@ -2,8 +2,8 @@
 
 ## 1. Match setup and first player
 
-- [ ] 1.1 Add the `turn` module with players A and B, `UnitId`, units (owner, destroyed, activated this round), `MatchSettings` with `DEFAULT_ROUNDS = 5`, and `SetupError`; verify with tests for "Zero rounds" and "Player without units", each asserting no dice were rolled
-- [ ] 1.2 Implement `Match::new`: validate, make the first-player roll with rerolls on ties, start round 1 and return its events; verify with tests for "Higher roll goes first", "Tie is rolled again" (scripted dice, exactly four rolls) and "Natural 6 against natural 1"
+- [x] 1.1 Add the `turn` module with players A and B, `UnitId`, units (owner, destroyed, activated this round), `MatchSettings` with `DEFAULT_ROUNDS = 5`, and `SetupError`; verify with tests for "Zero rounds" and "Player without units", each asserting no dice were rolled
+- [x] 1.2 Implement `Match::new`: validate, make the first-player roll with rerolls on ties, start round 1 and return its events; verify with tests for "Higher roll goes first", "Tie is rolled again" (scripted dice, exactly four rolls) and "Natural 6 against natural 1"
 
 ## 2. Orders, turns and activations
 
