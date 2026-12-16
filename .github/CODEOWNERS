@@ -1,0 +1,14 @@
+# The checks and rules that judge changes belong to the owner (ADR 0013).
+# A code PR may not change these paths at all (judge-check.yml); any other PR
+# that does needs the owner's review.
+#
+# On a personal repo this only requests review. On an organization, turn on
+# "Require review from Code Owners" in branch protection so it blocks merges.
+
+/.github/            @arobison
+/scripts/fitness/    @arobison
+/scripts/checks/     @arobison
+/docs/decisions/     @arobison
+/openspec/specs/     @arobison
+/openspec/config.yaml @arobison
+/AGENTS.md           @arobison

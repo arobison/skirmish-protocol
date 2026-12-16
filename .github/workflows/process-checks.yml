@@ -1,0 +1,39 @@
+# Process checks: the review guardrails from ADR 0013, run on every PR.
+# Each check names ADR 0013 and says how to fix a failure. The logic is in
+# scripts/checks/ (unit tests: scripts/checks/*.test.js, run by ci.yml).
+#
+# A code PR may not change this file or scripts/checks/ (the judge check),
+# so a change can't loosen the checks that judge it. The judge itself runs
+# from judge-check.yml with pull_request_target, so it always uses the
+# version on main, never the PR's copy.
+
+name: Process checks
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled, ready_for_review]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: process-checks-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  scenarios:
+    name: Every scenario has a test (ADR 0013)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node scripts/checks/run.js scenarios
