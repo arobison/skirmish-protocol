@@ -2,6 +2,8 @@
 // Process checks (ADR 0013). Usage:
 //   node scripts/checks/run.js scenarios [--change <name>]...
 //   node scripts/checks/run.js judge
+//   node scripts/checks/run.js tier
+//   node scripts/checks/run.js spec-review
 //
 // In GitHub Actions, the PR comes from GITHUB_EVENT_PATH and the checkout
 // must be the PR head with full history (fetch-depth: 0). Locally, the PR is
@@ -98,6 +100,29 @@ function prFiles(ctx) {
   return lib.parseNameStatus(git('diff', '--name-status', '-M', ctx.base, 'HEAD'));
 }
 
+// ---------- GitHub REST (read only) ----------
+
+const REPO = process.env.GITHUB_REPOSITORY || 'arobison/skirmish-protocol';
+
+async function api(pathname) {
+  const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'process-checks' };
+  if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  const res = await fetch(`https://api.github.com/${pathname}`, { headers });
+  if (!res.ok) throw new Error(`GET ${pathname}: ${res.status} ${await res.text()}`);
+  return res.json();
+}
+
+// The tier label of the spec PR that added a change's proposal, or null.
+async function specPrTier(change, base) {
+  const commits = await api(`repos/${REPO}/commits?path=openspec/changes/${change}/proposal.md&sha=${base}&per_page=100`);
+  if (!commits.length) return null;
+  const pulls = await api(`repos/${REPO}/commits/${commits[commits.length - 1].sha}/pulls`);
+  const pr = pulls.find((x) => x.merged_at);
+  if (!pr) return null;
+  const t = lib.tierOf(pr.labels.map((l) => l.name));
+  return typeof t === 'number' ? { tier: t, pr: pr.number } : { tier: null, pr: pr.number };
+}
+
 // ---------- output ----------
 
 function summary(md) {
@@ -156,6 +181,14 @@ function judge() {
   const ctx = prContext();
   if (!ctx.pr && process.env.GITHUB_EVENT_NAME) return finish('A change does not edit its judges', []);
   const cls = lib.classify(prFiles(ctx), changeNames(ctx.base));
+  if (cls.kind === 'spec') {
+    // A spec PR may add ADRs, but not change the checks or agent rules.
+    const bad = prFiles(ctx).filter((f) => f.path !== undefined && !/^docs\/decisions\//.test(f.path) && lib.JUDGE_PATHS.some((re) => re.test(f.path)));
+    return finish(
+      'A change does not edit its judges',
+      bad.map((f) => `This spec PR changes ${f.path}. Spec PRs carry only the change's files and ADRs; change checks and agent rules in their own PR.`),
+    );
+  }
   if (cls.kind !== 'code' && cls.kind !== 'mixed') {
     console.log(`Not a code PR (kind: ${cls.kind}); nothing to check.`);
     return finish('A change does not edit its judges', []);
@@ -174,10 +207,101 @@ function judge() {
   finish('A change does not edit its judges', problems);
 }
 
-const commands = { scenarios, judge };
+// Risk tiers (ADR 0013).
+async function tier() {
+  const name = 'Risk tier';
+  const ctx = prContext();
+  if (!ctx.pr) return finish(name, []);
+  const files = prFiles(ctx);
+  const cls = lib.classify(files, changeNames(ctx.base));
+  const warnings = [];
+  let t = lib.tierOf(ctx.labels);
+  if (t === 'many') return finish(name, ['This PR has more than one tier label. Keep one of tier-0, tier-1, tier-2.']);
+  if (t === null) {
+    if (cls.kind === 'code') {
+      for (const c of cls.codeChanges) {
+        const sp = await specPrTier(c, ctx.base).catch((e) => (console.log(e.message), null));
+        if (sp && sp.tier !== null) {
+          t = Math.max(t ?? 0, sp.tier);
+          console.log(`Tier ${sp.tier} from spec PR #${sp.pr} for ${c}.`);
+        }
+      }
+      if (t === null) {
+        t = 1;
+        warnings.push('No tier label here or on the spec PR; checking as tier 1. Add a tier label.');
+      }
+    } else if (cls.kind === 'spec') {
+      t = 1;
+      warnings.push('No tier label; checking as tier 1. Add tier-1, or tier-2 for a new public interface or data format, cross-team impact or high uncertainty.');
+    } else {
+      return finish(name, ['Add one label: tier-0 (no observable behavior change), tier-1 (new or changed behavior: spec PR, then code PR) or tier-2 (tier 1 plus a design review). See ADR 0013.']);
+    }
+  }
+  let changedTests = [];
+  if (t === 0) {
+    const prot = lib.protectedScenarios(livingSpecs(ctx.base), changeDeltas(ctx.base, changeNames(ctx.base)));
+    changedTests = lib.changedProtectedTests(testIndex(ctx.base), testIndex('HEAD'), prot);
+  }
+  console.log(`Tier ${t}; PR kind: ${cls.kind}.`);
+  summary(`Tier ${t}, ${cls.kind} PR${cls.specChanges.length ? ` proposing ${cls.specChanges.join(', ')}` : ''}${cls.codeChanges.length ? ` building ${cls.codeChanges.join(', ')}` : ''}.`);
+  finish(name, lib.tierProblems(t, cls, { body: ctx.body, files, changedTests }), warnings);
+}
+
+// Pre-review of spec PRs (ADR 0013): structure and conventions, so people
+// review intent only. Size limits warn rather than fail.
+async function specReview() {
+  const name = 'Spec PR pre-review';
+  const ctx = prContext();
+  if (!ctx.pr) return finish(name, []);
+  const cls = lib.classify(prFiles(ctx), changeNames(ctx.base));
+  if (!cls.specChanges.length) {
+    console.log(`Not a spec PR (kind: ${cls.kind}); nothing to check.`);
+    return finish(name, []);
+  }
+  const problems = [];
+  const warnings = [];
+  if (!lib.refsIssue(ctx.body)) problems.push('The PR body needs "Refs #N" for the intent issue.');
+  if (!ctx.labels.includes('spec')) warnings.push('No `spec` label, so merging this PR will not start the auto-build (ADR 0009).');
+  try {
+    const open = await api(`repos/${REPO}/pulls?state=open&per_page=100`);
+    const specs = open.filter((x) => x.labels.some((l) => l.name === 'spec'));
+    if (specs.length > 2) warnings.push(`${specs.length} spec PRs are open (${specs.map((x) => '#' + x.number).join(', ')}). Keep at most two per approver, so reviews keep up.`);
+  } catch (e) {
+    console.log(`Could not count open spec PRs: ${e.message}`);
+  }
+  const living = livingSpecs(ctx.base);
+  const base = changeNames(ctx.base);
+  const others = changeDeltas(ctx.base, base);
+  for (const c of cls.specChanges) {
+    try {
+      execFileSync('openspec', ['validate', c, '--strict', '--no-interactive'], {
+        cwd: ROOT,
+        env: { ...process.env, OPENSPEC_TELEMETRY: '0' },
+        stdio: 'inherit',
+      });
+    } catch {
+      problems.push(`\`openspec validate ${c} --strict\` failed; see the job log.`);
+    }
+    const dir = `openspec/changes/${c}`;
+    const opt = (p) => (fs.existsSync(path.join(ROOT, p)) ? read(null, p) : '');
+    const r = lib.reviewChange(
+      { name: c, proposal: opt(`${dir}/proposal.md`), tasks: opt(`${dir}/tasks.md`), deltas: readAll(null, `${dir}/specs`, /\/spec\.md$/) },
+      living,
+      others,
+    );
+    problems.push(...r.problems);
+    warnings.push(...r.warnings);
+  }
+  finish(name, problems, warnings);
+}
+
+const commands = { scenarios, judge, tier, 'spec-review': specReview };
 const [cmd, ...rest] = process.argv.slice(2);
 if (!commands[cmd]) {
   console.error(`usage: run.js <${Object.keys(commands).join('|')}> [args]`);
   process.exit(2);
 }
-commands[cmd](rest);
+Promise.resolve(commands[cmd](rest)).catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
