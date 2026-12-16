@@ -58,7 +58,15 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           sparse-checkout: scripts/backlog
           persist-credentials: false
-      - uses: actions/github-script@v7
+      # Until this workflow's PR merges, the script isn't on the default
+      # branch yet; skip instead of failing the PR.
+      - name: Check the sync script is on the default branch
+        id: present
+        run: |
+          if [ -f scripts/backlog/sync.js ]; then echo "ok=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::scripts/backlog/sync.js is not on the default branch yet; skipping."; fi
+      - if: steps.present.outputs.ok == 'true'
+        uses: actions/github-script@v7
         env:
           PROJECT_TOKEN: ${{ secrets.ORG_EMULATION_PROJECT_TOKEN }}
           PROJECT_OWNER_TYPE: user # ORG EMULATION: "organization" on an org
