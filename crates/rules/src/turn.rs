@@ -13,6 +13,9 @@ use std::fmt;
 
 use crate::dice::Dice;
 
+#[cfg(test)]
+mod random_play;
+
 /// The number of rounds in a match unless its settings say otherwise.
 ///
 /// Moves into match data when scenario data exists.

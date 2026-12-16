@@ -19,8 +19,8 @@
 
 ## 4. Random play, replay and docs
 
-- [ ] 4.1 Add the `cfg(test)` module `crates/rules/src/turn/random_play.rs` with the random-order player and the 2,000-match property test from design.md; verify it runs and passes under plain `cargo test --workspace`
-- [ ] 4.2 Add the "Replay a whole match" test (seed 42, recorded orders, identical events) and document the `turn` module's public API in `crates/rules/README.md` with an example that `cargo test --doc` runs; verify `cargo test -p rules` and `scripts/fitness/rules-crate-purity.sh` pass
+- [x] 4.1 Add the `cfg(test)` module `crates/rules/src/turn/random_play.rs` with the random-order player and the 2,000-match property test from design.md; verify it runs and passes under plain `cargo test --workspace`
+- [x] 4.2 Add the "Replay a whole match" test (seed 42, recorded orders, identical events) and document the `turn` module's public API in `crates/rules/README.md` with an example that `cargo test --doc` runs; verify `cargo test -p rules` and `scripts/fitness/rules-crate-purity.sh` pass
 
 ## Workflow follow-up
 
