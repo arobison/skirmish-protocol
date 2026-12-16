@@ -36,6 +36,12 @@ Columns for the table views: Title, Stage, Type, Pillar, Rank, Assignees, Labels
 
 For people outside the team, link the [milestone page](https://github.com/arobison/skirmish-protocol/milestones): it shows each milestone's progress. A Roadmap (timeline) view needs start and target dates on every item, which this team doesn't estimate, so there isn't one.
 
+## Triage
+
+1. **Intake.** Anyone opens an issue from the intent template. The sync labels it `unplaced`, so it can't slip into the ranked list unnoticed.
+2. **Pre-triage.** For issues opened by the owner or collaborators, `.github/workflows/pre-triage.yml` posts one comment with suggestions: possible duplicates, pillars served or conflicted, dependencies, type and milestone. It labels the issue `pre-triaged`, plus `possible-duplicate` or `pillar-conflict` when they apply. It never ranks, places or closes. Issues from anyone else wait for step 3.
+3. **Weekly pass, about 15 minutes.** A summary of the open `unplaced` issues arrives once a week. For each one, the owner places, parks or closes it (below).
+
 ## Ranking and placing work
 
 - **Rank:** reorder the sub-issues on the milestone issue (#21). The Project catches up within 30 minutes. Dragging rows in the Project does nothing lasting.
