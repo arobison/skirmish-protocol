@@ -13,7 +13,7 @@
 //   Milestone  which `milestone` issue an issue is a sub-issue of
 //   Stage      issue state + linked PRs (`Refs #N` spec PR, `Closes #N` code PR)
 //              + the `exploring` label
-//   Type       the `change`, `spike` or `bug` label
+//   Work type  the `change`, `spike` or `bug` label
 //   Pillar     the first pillar number under "## Pillar" in the issue body
 //
 // The script never changes an issue's rank, parent, state, title or body.
@@ -48,7 +48,10 @@ const PILLARS = [
 
 const FIELD_SPECS = [
   { name: 'Stage', dataType: 'SINGLE_SELECT', options: STAGES },
-  { name: 'Type', dataType: 'SINGLE_SELECT', options: TYPES },
+  // ORG EMULATION: "Type" is reserved in Projects for GitHub's issue types,
+  // which only organizations have. On an org, drop this field and the type
+  // labels and set native issue types (Change, Spike, Bug) instead.
+  { name: 'Work type', dataType: 'SINGLE_SELECT', options: TYPES },
   { name: 'Pillar', dataType: 'SINGLE_SELECT', options: PILLARS },
   { name: 'Rank', dataType: 'NUMBER' },
 ];
@@ -172,10 +175,15 @@ async function ensureFields(gql, project, core, dryRun) {
     if (dryRun) continue;
     const input = { projectId: project.id, dataType: spec.dataType, name: spec.name };
     if (spec.options) input.singleSelectOptions = spec.options.map(({ name, color, description }) => ({ name, color, description }));
-    await gql(
-      `mutation($input: CreateProjectV2FieldInput!) { createProjectV2Field(input: $input) { clientMutationId } }`,
-      { input },
-    );
+    try {
+      await gql(
+        `mutation($input: CreateProjectV2FieldInput!) { createProjectV2Field(input: $input) { clientMutationId } }`,
+        { input },
+      );
+    } catch (e) {
+      // Keep syncing the other fields; this one is skipped until fixed.
+      core.warning(`Could not create Project field ${spec.name}: ${(e.errors || []).map((x) => x.message).join('; ') || e.message}`);
+    }
   }
   return dryRun ? project : loadProjectAgain(gql, project);
 }
@@ -286,7 +294,7 @@ async function syncProject(gql, project, planned, core, dryRun) {
       item = { id: res.addProjectV2ItemById.item.id, fieldValues: { nodes: [] } };
     }
     const have = currentValues(item);
-    const want = { Stage: p.stage, Type: p.type, Pillar: p.pillar, Rank: p.rank };
+    const want = { Stage: p.stage, 'Work type': p.type, Pillar: p.pillar, Rank: p.rank };
     for (const [name, value] of Object.entries(want)) {
       const field = fields.get(name);
       if (!field) continue;
