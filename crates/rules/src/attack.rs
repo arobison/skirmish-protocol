@@ -782,6 +782,23 @@ mod tests {
     }
 
     #[test]
+    fn undamaged_unit_loses_its_first_model_first() {
+        let mut a = base();
+        a.target.model_health = vec![2, 2, 2];
+        let r = resolve(&a, &[3, 4, 1]);
+        assert_eq!(r.model_health, vec![1, 2, 2]);
+    }
+
+    #[test]
+    fn several_damaged_models() {
+        let mut a = base();
+        a.target.model_health = vec![2, 1, 1];
+        let r = resolve(&a, &[3, 4, 1]);
+        assert_eq!(r.model_health, vec![2, 0, 1]);
+        assert_eq!(r.totals.models_destroyed, 1);
+    }
+
+    #[test]
     fn overkill_on_one_model() {
         let mut a = base();
         a.weapon.damage = 5;
