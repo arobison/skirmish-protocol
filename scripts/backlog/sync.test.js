@@ -76,10 +76,12 @@ test('plan: rank follows sub-issue order; unplaced and parent handled', () => {
     issue(9, { labels: [{ name: 'spike' }] }),
     issue(8, { state: 'closed', labels: [{ name: 'change' }] }),
     issue(19, { labels: [{ name: 'unplaced' }] }),
+    issue(40, { labels: [{ name: 'report' }], title: 'Weekly process report' }),
   ];
   const parents = [{ number: 21, title: 'Milestone: first playable', subIssues: [9, 8, 7] }];
   const out = Object.fromEntries(plan({ issues, parents, prs: [] }).map((p) => [p.number, p]));
   assert.equal(out[21], undefined, 'milestone parent is not a backlog item');
+  assert.equal(out[40], undefined, 'the process report issue is not a backlog item');
   assert.equal(out[9].rank, 1);
   assert.equal(out[8].rank, null, 'closed issues have no rank');
   assert.equal(out[8].milestone, 'First playable');
