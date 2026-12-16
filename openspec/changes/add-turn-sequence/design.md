@@ -4,7 +4,7 @@
 
 `crates/rules` has dice and attack resolution and nothing that remembers state between calls. This change adds the first state that lasts a whole match. There is still no board, no unit stats, no actions a player can really take, no server and no UI. See proposal.md for why the turn sequence comes first, and `specs/turn-sequence/spec.md` for the behavior.
 
-ADRs this design relies on: 0003 (pure rules crate), 0004 (integer-only math), 0005 (dice passed in, SplitMix64), 0006 (server holds the seed and decides outcomes). This design adds ADR 0010.
+ADRs this design relies on: 0003 (pure rules crate), 0004 (integer-only math), 0005 (dice passed in, SplitMix64), 0006 (server holds the seed and decides outcomes). This design adds ADR 0011.
 
 ## Goals / Non-Goals
 
@@ -19,7 +19,7 @@ ADRs this design relies on: 0003 (pure rules crate), 0004 (integer-only math), 0
 
 ## Decisions
 
-### Orders in, events out (ADR 0010)
+### Orders in, events out (ADR 0011)
 
 The match is a state machine in a new `crates/rules/src/turn.rs` (module name `turn`). The only way to change it is `Match::apply(order, dice) -> Result<Vec<Event>, OrderError>`.
 

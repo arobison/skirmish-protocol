@@ -1,4 +1,4 @@
-# 0010. Change match state only through validated orders
+# 0011. Change match state only through validated orders
 
 - Status: Accepted
 - Date: 2026-12-16

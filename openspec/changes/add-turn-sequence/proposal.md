@@ -41,5 +41,5 @@ None.
 
 - New match state in `crates/rules`: units, rounds, turns, orders and a match event log. No board, geometry or stats yet.
 - Uses the existing `dice` capability for the roll-off.
-- New ADR 0010: match state changes only through validated orders. Movement, shooting, the server and the AI all build on it.
+- New ADR 0011: match state changes only through validated orders. Movement, shooting, the server and the AI all build on it.
 - Refs #7.
