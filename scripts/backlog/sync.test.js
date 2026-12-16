@@ -2,7 +2,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { plan, deriveStage, parsePillar, parsePrLinks, milestoneTitle } = require('./sync.js');
+const { plan, deriveStage, parsePillar, parsePrLinks, milestoneTitle, approverOf } = require('./sync.js');
 
 const issue = (number, extra = {}) => ({ number, node_id: `I_${number}`, state: 'open', labels: [], body: '', milestone: null, ...extra });
 const pr = (number, body, extra = {}) => ({ number, state: 'open', merged: false, draft: false, isSpec: false, ...parsePrLinks(body), ...extra });
@@ -103,4 +103,36 @@ test('plan: an issue under two milestones keeps the first', () => {
   const out = plan({ issues: [issue(7), issue(10)], parents, prs: [] });
   assert.equal(out[0].milestone, 'First playable');
   assert.equal(out[1].rank, 1);
+});
+
+test('approver: label wins; placed issues get a default from type; unplaced get none', () => {
+  assert.deepEqual(approverOf(issue(7, { labels: [{ name: 'spike' }, { name: 'approver:pm' }] }), true), { name: 'PM', label: 'approver:pm', fromLabel: true });
+  assert.equal(approverOf(issue(7, { labels: [{ name: 'spike' }] }), true).name, 'Eng');
+  assert.equal(approverOf(issue(7, { labels: [{ name: 'change' }] }), true).name, 'PM');
+  assert.equal(approverOf(issue(7, { labels: [{ name: 'change' }] }), false), null);
+  assert.equal(approverOf(issue(7, { labels: [{ name: 'approver:eng' }] }), false).name, 'Eng');
+});
+
+test('approver: both labels set means PM (the tie default)', () => {
+  assert.equal(approverOf(issue(7, { labels: [{ name: 'approver:eng' }, { name: 'approver:pm' }] }), true).name, 'PM');
+});
+
+test('plan: default approver label is added only to open placed issues without one', () => {
+  const parents = [{ number: 21, title: 'Milestone: first playable', subIssues: [7, 9, 8, 10] }];
+  const issues = [
+    issue(7, { labels: [{ name: 'change' }] }),
+    issue(9, { labels: [{ name: 'spike' }] }),
+    issue(8, { state: 'closed', labels: [{ name: 'change' }] }),
+    issue(10, { labels: [{ name: 'spike' }, { name: 'approver:pm' }] }),
+    issue(19),
+  ];
+  const out = Object.fromEntries(plan({ issues, parents, prs: [] }).map((p) => [p.number, p]));
+  assert.equal(out[7].addApproverLabel, 'approver:pm');
+  assert.equal(out[9].addApproverLabel, 'approver:eng');
+  assert.equal(out[8].addApproverLabel, null);
+  assert.equal(out[8].approver, 'PM');
+  assert.equal(out[10].addApproverLabel, null);
+  assert.equal(out[10].approver, 'PM');
+  assert.equal(out[19].approver, null);
+  assert.equal(out[19].addApproverLabel, null);
 });
