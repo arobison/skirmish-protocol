@@ -1,0 +1,153 @@
+# Process checks: the review guardrails from ADR 0013, run on every PR.
+# Each check names ADR 0013 and says how to fix a failure. The logic is in
+# scripts/checks/ (unit tests: scripts/checks/*.test.js, run by ci.yml).
+#
+# The check scripts always come from the base branch (main), never from the
+# PR: an older PR branch may lack newer checks, and a PR must not loosen the
+# checks that judge it. The PR's code is only read with git. The judge check
+# (judge-check.yml) works the same way.
+
+name: Process checks
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled, ready_for_review]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: process-checks-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  scenarios:
+    name: Every scenario has a test (ADR 0013)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the checks from the base branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          path: checks
+          sparse-checkout: scripts/checks
+          persist-credentials: false
+      - name: Check out the PR (read only)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fetch the base branch
+        if: github.event_name == 'pull_request'
+        working-directory: pr
+        env:
+          BASE_REPO: ${{ github.server_url }}/${{ github.repository }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: git fetch --quiet "$BASE_REPO" "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run the check
+        working-directory: pr
+        env:
+          NO_FETCH: "1"
+        run: |
+          if [ ! -f ../checks/scripts/checks/run.js ]; then
+            echo "::notice::scripts/checks is not on the base branch yet; skipping."; exit 0
+          fi
+          node ../checks/scripts/checks/run.js scenarios
+
+  tier:
+    name: Risk tier (ADR 0013)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the checks from the base branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          path: checks
+          sparse-checkout: scripts/checks
+          persist-credentials: false
+      - name: Check out the PR (read only)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fetch the base branch
+        if: github.event_name == 'pull_request'
+        working-directory: pr
+        env:
+          BASE_REPO: ${{ github.server_url }}/${{ github.repository }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: git fetch --quiet "$BASE_REPO" "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run the check
+        working-directory: pr
+        env:
+          NO_FETCH: "1"
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          if [ ! -f ../checks/scripts/checks/run.js ]; then
+            echo "::notice::scripts/checks is not on the base branch yet; skipping."; exit 0
+          fi
+          node ../checks/scripts/checks/run.js tier
+
+  spec-review:
+    name: Spec PR pre-review (ADR 0013)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the checks from the base branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          path: checks
+          sparse-checkout: scripts/checks
+          persist-credentials: false
+      - name: Check out the PR (read only)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fetch the base branch
+        if: github.event_name == 'pull_request'
+        working-directory: pr
+        env:
+          BASE_REPO: ${{ github.server_url }}/${{ github.repository }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: git fetch --quiet "$BASE_REPO" "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install OpenSpec CLI
+        env:
+          OPENSPEC_TELEMETRY: "0"
+        run: npm install -g @fission-ai/openspec@2.4.1
+      - name: Run the check
+        working-directory: pr
+        env:
+          NO_FETCH: "1"
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          if [ ! -f ../checks/scripts/checks/run.js ]; then
+            echo "::notice::scripts/checks is not on the base branch yet; skipping."; exit 0
+          fi
+          node ../checks/scripts/checks/run.js spec-review

@@ -1,0 +1,67 @@
+# Judge check (ADR 0013): a code PR can't edit the checks that judge it.
+#
+# The check script always comes from the base branch (main), never from the
+# PR, so a PR can't loosen it in the same diff. The PR's code is only read
+# with git, never built or run.
+#
+# Why not pull_request_target: GitHub blocks that trigger on public
+# repositories unless an Actions policy allows it. With `pull_request`, a PR
+# could still edit this workflow file itself; the base-branch script flags
+# that edit, CODEOWNERS asks for the owner's review, and on an organization
+# this check should be required in branch protection.
+#
+# A PR that changes scripts/checks/ is checked by the version on main.
+# Changes to the check take effect after they merge.
+
+name: Judge check
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: judge-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  judge:
+    name: A change does not edit its judges (ADR 0013)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the check from main
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          sparse-checkout: scripts/checks
+          persist-credentials: false
+      - name: Check out the PR (read only, never run)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fetch the base branch
+        working-directory: pr
+        env:
+          BASE_REPO: ${{ github.server_url }}/${{ github.repository }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: git fetch --quiet "$BASE_REPO" "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run the judge check
+        working-directory: pr
+        env:
+          NO_FETCH: "1"
+        run: |
+          if [ ! -f ../base/scripts/checks/run.js ]; then
+            echo "::notice::scripts/checks is not on main yet; skipping."; exit 0
+          fi
+          node ../base/scripts/checks/run.js judge
