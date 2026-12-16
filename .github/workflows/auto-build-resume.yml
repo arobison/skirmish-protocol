@@ -1,0 +1,117 @@
+# Auto-build resume: the owner answers a stopped build with an @claude reply.
+#
+# When auto-build.yml stops on a judgment call, it posts a "Decision needed"
+# comment on its code PR and labels it `needs-decision` (ADR 0012). An
+# @claude reply from the repository owner on that PR starts this workflow,
+# which continues the build on the PR's branch with the answer.
+#
+# Only the owner's comments on open, same-repo PRs from `auto-build/*`
+# branches start a run. Auth and limits match auto-build.yml.
+
+name: Auto-build resume
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+
+permissions: {}
+
+env:
+  MAX_TURNS: "200"
+  MAX_BUDGET_USD: "25"
+  MODEL: claude-opus-5-5
+  EFFORT: high
+
+jobs:
+  check:
+    # Cheap filter first: owner only, mentions @claude, on a PR.
+    if: >-
+      github.event.comment.user.login == github.repository_owner &&
+      contains(github.event.comment.body, '@claude') &&
+      (github.event_name == 'pull_request_review_comment' || github.event.issue.pull_request)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      resume: ${{ steps.pr.outputs.resume }}
+      pr: ${{ steps.pr.outputs.pr }}
+    steps:
+      - name: Is this an open auto-build PR?
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.issue.number || github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          info=$(gh api "repos/$REPO/pulls/$PR")
+          head=$(jq -r '.head.ref' <<<"$info")
+          head_repo=$(jq -r '.head.repo.full_name' <<<"$info")
+          state=$(jq -r '.state' <<<"$info")
+          echo "PR #$PR: head=$head head_repo=$head_repo state=$state"
+          resume=false
+          if [[ "$head" == auto-build/* && "$head_repo" == "$REPO" && "$state" == "open" ]]; then
+            resume=true
+          fi
+          echo "resume=$resume" >> "$GITHUB_OUTPUT"
+          echo "pr=$PR" >> "$GITHUB_OUTPUT"
+
+  resume:
+    needs: check
+    if: needs.check.outputs.resume == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    concurrency:
+      group: auto-build-resume-${{ needs.check.outputs.pr }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write # the action uses OIDC to get a Claude GitHub App token
+    steps:
+      - name: Clear needs-decision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ needs.check.outputs.pr }}
+        run: gh api -X DELETE "repos/$REPO/issues/$PR/labels/needs-decision" || true
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Rust toolchain (from rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install OpenSpec CLI
+        env:
+          OPENSPEC_TELEMETRY: "0"
+        run: npm install -g @fission-ai/openspec@2.4.1
+
+      - name: Resume the build with Claude Code
+        uses: anthropics/claude-code-action@c3d45e8e941e1b2ad7b278c57482d9c5bf1f35b3 # v1.0.99
+        env:
+          OPENSPEC_TELEMETRY: "0"
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          trigger_phrase: "@claude"
+          use_sticky_comment: "true"
+          claude_args: >-
+            --model ${{ env.MODEL }}
+            --effort ${{ env.EFFORT }}
+            --max-turns ${{ env.MAX_TURNS }}
+            --max-budget-usd ${{ env.MAX_BUDGET_USD }}
+            --permission-mode acceptEdits
+            --allowedTools "Read,Edit,Write,Glob,Grep,TodoWrite,Skill,Bash(cargo:*),Bash(openspec:*),Bash(scripts/fitness/rules-crate-purity.sh),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git add:*),Bash(git commit:*),Bash(git mv:*),Bash(git rm:*),Bash(gh pr view:*),Bash(gh pr comment:*),Bash(gh issue view:*),Bash(gh pr edit:*),Bash(gh pr ready:*),Bash(ls:*),Bash(mkdir:*)"
+            --disallowedTools "Bash(gh pr merge:*),Bash(gh api:*),Bash(git push --force:*),Bash(git push -f:*),WebFetch,WebSearch"
+            --append-system-prompt "You are resuming an auto-build of an OpenSpec change on this PR. The owner's comment answers a Decision needed question that an earlier run posted on this PR; read the PR body, its comments and git log to see where the build stopped. Read AGENTS.md and follow it. Then: 1) If the answer changes observable behavior (a rule, outcome, order or number), first write it into the change's spec or design files as a separate commit whose message starts with spec: and quotes the answer. 2) Continue the build exactly as the auto-build workflow does: apply the remaining tasks from tasks.md, run cargo fmt --all --check, cargo clippy --workspace --all-targets -- -D warnings, cargo test --workspace, cargo build -p rules --target wasm32-unknown-unknown and scripts/fitness/rules-crate-purity.sh, then follow .agents/skills/openspec-verify-change/SKILL.md. 3) Follow the When to stop and ask rules in AGENTS.md (ADR 0012): stop and ask again only when a call is a one-way door or someone else's decision, as those rules describe; to stop, commit and push, post one Decision needed comment with context, 2 to 4 options, your recommendation and the decision kind, run gh pr edit --add-label needs-decision, and end. Record minor calls in the PR body section Assumptions and open questions. 4) Never archive in a run that made spec: commits; the change owner approves those first. If the owner's comment explicitly approves the spec: commits and everything passes, follow .agents/skills/openspec-archive-change/SKILL.md and run gh pr ready. 5) Update the PR body: task status, Assumptions and open questions, verify report, check results, spec: commits. Do not merge. Do not edit .github/, docs/decisions/, AGENTS.md or other changes."
