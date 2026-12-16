@@ -7,7 +7,7 @@
 
 ## 2. Orders, turns and activations
 
-- [ ] 2.1 Add `Order`, `Event`, `OrderError` and the `Action` enum with the `cfg(any(test, feature = "test-support"))` test action (`Step`, `Destroy`) and per-unit test action budget; add the `test-support` feature to `crates/rules/Cargo.toml`; verify `cargo build -p rules --target wasm32-unknown-unknown` still builds without the feature
+- [ ] 2.1 Add `Order`, `Event`, `OrderError` and the `Action` enum with the `cfg(test)` test action (`Step`, `Destroy`) and per-unit test action budget; verify `cargo build -p rules --target wasm32-unknown-unknown` builds and contains no test action
 - [ ] 2.2 Implement the read-only queries `eligible_units` and `actions_for`; verify with tests for "Unit already activated this round", "Opponent's unit", "Destroyed before activating", "Eligible again next round" and "Repeated questions"
 - [ ] 2.3 Implement `Match::apply` for `Act` and `EndActivation`, validating before any change; verify with tests for "Activating takes the turn", "Looking commits nothing", "Switching units mid-activation", "Player ends the activation", "No action left", "Unit destroyed during its activation", "Equal sides" and "Player B orders on player A's turn"
 - [ ] 2.4 Implement `Pass`, automatic passes and the two-passes round end; verify with tests for "Passing takes the turn", "Passing mid-activation", "Pass, then activate later", "Uneven sides", "Both players pass at once", "Pass after an activation does not end the round" and "Last unit activates"
@@ -19,7 +19,7 @@
 
 ## 4. Random play, replay and docs
 
-- [ ] 4.1 Add `crates/rules/tests/random_play.rs` (`required-features = ["test-support"]`) with the random-order player and the 2,000-match property test from design.md; add a `cargo test -p rules --features test-support` step and `--features test-support` clippy run to `.github/workflows/ci.yml`; verify both pass in CI
+- [ ] 4.1 Add the `cfg(test)` module `crates/rules/src/turn/random_play.rs` with the random-order player and the 2,000-match property test from design.md; verify it runs and passes under plain `cargo test --workspace`
 - [ ] 4.2 Add the "Replay a whole match" test (seed 42, recorded orders, identical events) and document the `turn` module's public API in `crates/rules/README.md` with an example that `cargo test --doc` runs; verify `cargo test -p rules` and `scripts/fitness/rules-crate-purity.sh` pass
 
 ## Workflow follow-up

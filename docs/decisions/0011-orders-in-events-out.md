@@ -4,7 +4,7 @@
 - Date: 2026-12-16
 - Decided by: Austin (merging the `add-turn-sequence` spec PR accepts it, per ADR 0008)
 - Source: `add-turn-sequence` design.md
-- Enforced by: Review; the random-order property test in `crates/rules/tests/random_play.rs`
+- Enforced by: Review; the random-order property test in `crates/rules/src/turn/random_play.rs`
 
 ## Context
 

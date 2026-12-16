@@ -43,13 +43,13 @@ A unit here is a `UnitId`, its owner, whether it is destroyed and whether it act
 
 ### Actions are an extension point; a test action stands in for now
 
-`actions_for(unit)` returns the actions a unit can take right now, and an activation ends when the list is empty (spec: "Activation end"). This change ships no real actions, so in normal builds the list is always empty and only `Pass` does anything. Tests need units that act, so behind `cfg(any(test, feature = "test-support"))` there is one test action with two forms: `Step`, which does nothing, and `Destroy(UnitId)`, which destroys a unit. Each test unit is created with a budget of test actions. `add-movement` will add the first real action as a new variant of the same `Action` enum.
+`actions_for(unit)` returns the actions a unit can take right now, and an activation ends when the list is empty (spec: "Activation end"). This change ships no real actions, so in normal builds the list is always empty and only `Pass` does anything. Tests need units that act, so behind `cfg(test)` there is one test action with two forms: `Step`, which does nothing, and `Destroy(UnitId)`, which destroys a unit. Each test unit is created with a budget of test actions. `add-movement` will add the first real action as a new variant of the same `Action` enum.
 
 *Alternatives considered:* ship a "hold" action that does nothing (rejected: Austin decided in explore that a player who does nothing should pass the turn, not activate a unit to do nothing); make the match generic over an action trait (rejected: generics would spread to every caller, and there will be a small, closed set of actions).
 
 ### Throwaway random-order player (test tool)
 
-`crates/rules/tests/random_play.rs` holds a player that, on its turn, picks uniformly among all legal orders: each eligible unit's actions, `EndActivation` when an activation is in progress, and `Pass`. It uses its own `SeededDice`, separate from the match dice, so its choices never shift the match's rolls. It is a test helper only, not the AI opponent (#18 on the roadmap), and is not part of the crate's public API.
+A `cfg(test)` module in the crate, `crates/rules/src/turn/random_play.rs`, holds a player that, on its turn, picks uniformly among all legal orders: each eligible unit's actions, `EndActivation` when an activation is in progress, and `Pass`. It uses its own `SeededDice`, separate from the match dice, so its choices never shift the match's rolls. It is a test helper only, not the AI opponent (#18), and is not part of the crate's public API. It lives inside the crate rather than in `tests/` because the test action only exists under `cfg(test)`, and this keeps it running under the plain `cargo test --workspace` that CI and the auto-build workflow already run, with no feature flag and no workflow change.
 
 The property test plays 2,000 matches across fixed seeds, 1 to 8 units a side and 1 to 6 rounds, and checks after every order that:
 - no order picked from the legal list is rejected;
@@ -73,5 +73,5 @@ As in `add-attack-resolution`, each spec scenario gets one test named after it, 
 
 - [Waiting games: with free passes, a player may pass to make the opponent commit first, which could feel slow] → Two passes in a row end the round, so waiting risks losing the round's activations. If playtests find it tedious, switching to a limited number of passes is a MODIFIED requirement, not a redesign.
 - [Bigger armies still get more activations in total] → Passing gives the smaller side a way to answer. Unit counts per side are not decided yet (docs/vision.md); revisit with real armies.
-- [The `test-support` feature could leak into a release build] → It is off by default. Unit tests get the test action through `cfg(test)`; `tests/random_play.rs` declares `required-features = ["test-support"]`, and CI adds a `cargo test -p rules --features test-support` step and runs clippy with the feature too. Review checks that no server or browser crate enables it.
+- [Other crates (server, browser) can't use the test action in their own tests] → Nothing needs it yet. When one does, add a `test-support` cargo feature then; `cfg(test)` alone keeps the test action out of every real build today.
 - [An unbounded tie loop in the first-player roll] → It ends with probability 1 on fair dice. Scripted tests cover ties, and the property test covers thousands of real seeds.
