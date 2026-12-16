@@ -1,6 +1,6 @@
 # Auto-build: when a spec PR merges to main, Claude Code builds the change.
 #
-# Flow (see ADR 0009, ADR 0011 and AGENTS.md "Auto-build"):
+# Flow (see ADR 0009, ADR 0012 and AGENTS.md "Auto-build"):
 #   1. `detect` runs on every push to main that touches openspec/changes/.
 #      It finds the merged PR for the pushed commit and dispatches `build`
 #      for each change folder that PR added, but only if the PR is labeled
@@ -181,17 +181,12 @@ jobs:
             Read AGENTS.md first and follow it. The OpenSpec skills are in
             .agents/skills/ (also loadable with the Skill tool).
 
-            STOP OR ASSUME (ADR 0011). Follow the "Stop or assume" rules in
-            AGENTS.md exactly. The test: stop when the call is a one-way
-            door or someone else's decision; otherwise state the assumption
-            and continue. Examples: stop and ask for a behavior change to
-            a spec, a conflict with a spec or ADR, a new ADR, a gap a player
-            would notice, weakening any check, a new dependency or contract,
-            out-of-scope work, a size surprise or nearing about 150 turns,
-            being stuck after three honest attempts, or anything
-            irreversible or outside the repo. Everything else: pick the
-            option most consistent with the spec, design and ADRs, record it
-            under "Assumptions and open questions" in the PR body, and go on.
+            STOP OR ASSUME (ADR 0012). Read the "When to stop and ask"
+            section of AGENTS.md and follow it exactly. Its test: stop when a
+            call is a one-way door or someone else's decision; otherwise pick
+            the option most consistent with the spec, design and ADRs, record
+            it under "Assumptions and open questions" in the PR body, and go
+            on. The run is close to its cap at about 150 turns.
             To stop: (a) commit and push all work in progress; (b) post ONE
             comment on the PR with `gh pr comment`, headed
             "Decision needed: <one line>", giving the context (quote the spec

@@ -71,14 +71,14 @@ Skirmish Protocol is an original turn-based tactical battle game, built with spe
 - **Spec fixes found while building** go on the code PR as separate commits whose message starts with `spec:`, and need the change owner's approval before the code PR merges.
 - **One thread per change, start to finish.** One agent session (one thread, one code branch) owns a change from explore through the spec PR, apply, verify and archive. Run each later step for that change in the same thread rather than starting a new one. Why: a new session can't reliably push to another session's branch, so it opens an extra PR; that is how `add-attack-resolution` ended up with PRs #2, #3 and #5.
 - **Auto-build: label a spec PR `spec` to have it built on merge.** When the owner merges it, `.github/workflows/auto-build.yml` runs Claude Code to apply, check, verify and archive the change, and opens the code PR on `auto-build/<change>`. It archives only when verify is clean, it made no `spec:` commits and no question is open; otherwise the code PR stays a draft. Don't also build a labeled change in an agent session, or there will be two code PRs. See ADR 0009.
-- **A build agent stops and asks instead of guessing** (ADR 0011). It commits and pushes its work, posts one "Decision needed" comment on the code PR (context, 2 to 4 options, its recommendation, decision kind), labels the PR `needs-decision` and ends. The owner answers with an `@claude` reply, which resumes the build (`.github/workflows/auto-build-resume.yml`). An answer that changes behavior goes into the spec as a `spec:` commit. See "Stop or assume" below.
+- **A build agent stops and asks instead of guessing** (ADR 0012). It commits and pushes its work, posts one "Decision needed" comment on the code PR (context, 2 to 4 options, its recommendation, decision kind), labels the PR `needs-decision` and ends. The owner answers with an `@claude` reply, which resumes the build (`.github/workflows/auto-build-resume.yml`). An answer that changes behavior goes into the spec as a `spec:` commit. See "When to stop and ask" below.
 - **Use stacked PRs to split a large code PR into layers,** never to start code before its spec PR merges.
 - **Link every change to its issue.** The spec PR says `Refs #N` and the code PR says `Closes #N`, so the issue closes when the change is built and archived. A spike closes its issue with a link to the resulting ADR. Don't track a change's tasks in the issue: `tasks.md` and `openspec list` already do. Why: the issue holds the intent and its rank; the change holds everything after that, so nothing is tracked twice.
 - **Raise stale approvals.** A change on `main` for more than two review meetings without an open code PR is discussed at the next meeting: build it, revise it, or remove it.
 - **Don't let two open changes modify the same requirement.**
 - **Don't hand-edit generated skill files** in `.agents/skills/`. `openspec update` overwrites them. Put conventions in `openspec/config.yaml` or this file.
 
-## Stop or assume
+## When to stop and ask
 
 These rules apply to any agent building a change without a person watching, such as the auto-build workflow. Why: an unattended agent's guess on a judgment call quietly becomes a decision nobody made.
 

@@ -32,4 +32,4 @@ If an ADR's rule can be checked by a machine, add a fitness check to CI and name
 | [0008](0008-two-prs-per-rules-change.md) | Two PRs per rules change | Accepted | Review |
 | [0009](0009-auto-build-approved-specs.md) | Build approved specs automatically with a GitHub Action | Accepted | `.github/workflows/auto-build.yml` |
 | [0010](0010-emulate-org-backlog-in-personal-account.md) | Issues are the backlog source of truth; a synced Project emulates org tooling | Accepted | Review, `ORG EMULATION` markers |
-| [0011](0011-auto-build-stops-and-asks.md) | Auto-build stops and asks on judgment calls | Accepted | Auto-build prompts, review |
+| [0012](0012-auto-build-stops-and-asks.md) | Auto-build stops and asks on judgment calls | Accepted | Auto-build prompts, review |
