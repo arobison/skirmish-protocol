@@ -1,0 +1,217 @@
+# Auto-build: when a spec PR merges to main, Claude Code builds the change.
+#
+# Flow (see ADR 0009 and AGENTS.md "Auto-build"):
+#   1. `detect` runs on every push to main that touches openspec/changes/.
+#      It finds the merged PR for the pushed commit and dispatches `build`
+#      for each change folder that PR added, but only if the PR is labeled
+#      `spec` and was merged by the repository owner.
+#   2. `build` runs on workflow_dispatch from main. Claude Code applies the
+#      change, runs the checks, verifies, archives when clean, and opens the
+#      code PR. You can also start it by hand from the Actions tab.
+#
+# Why two jobs: claude-code-action does not accept `push` events, and a
+# workflow_dispatch run always uses the workflow file on main, so an open PR
+# can't change what this job does with the credential.
+#
+# Auth: the CLAUDE_CODE_OAUTH_TOKEN repo secret (from `claude setup-token`),
+# billed to the repo owner's Claude subscription. For a team, use workload
+# identity federation instead (no stored secret): replace
+# `claude_code_oauth_token` with `anthropic_federation_rule_id`,
+# `anthropic_organization_id` and `anthropic_service_account_id`, and pin the
+# Console federation rule to this repo, refs/heads/main and this workflow.
+# See https://github.com/anthropics/claude-code-action/blob/main/docs/setup.md#workload-identity-federation
+
+name: Auto-build
+
+on:
+  push:
+    branches: [main]
+    paths: ["openspec/changes/**"]
+  workflow_dispatch:
+    inputs:
+      change:
+        description: "OpenSpec change name (folder under openspec/changes/)"
+        required: true
+        type: string
+      spec_pr:
+        description: "Number of the merged spec PR (optional for manual runs)"
+        required: false
+        type: string
+
+permissions: {}
+
+env:
+  # Limits for one build. Raise them in a PR if a change legitimately needs more.
+  MAX_TURNS: "200"
+  MAX_BUDGET_USD: "25"
+  MODEL: claude-opus-5-5
+
+jobs:
+  detect:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: write # to dispatch the build job
+    steps:
+      - name: Find merged spec PR and dispatch builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          pr=$(gh api "repos/$REPO/commits/$SHA/pulls" \
+            --jq "[.[] | select(.merged_at != null and .merge_commit_sha == \"$SHA\")][0].number // empty")
+          if [ -z "$pr" ]; then
+            echo "No merged PR for $SHA; nothing to build."; exit 0
+          fi
+          info=$(gh api "repos/$REPO/pulls/$pr")
+          merged_by=$(jq -r '.merged_by.login' <<<"$info")
+          base=$(jq -r '.base.ref' <<<"$info")
+          is_spec=$(jq -r '[.labels[].name] | index("spec") != null' <<<"$info")
+          echo "PR #$pr: base=$base merged_by=$merged_by spec_label=$is_spec"
+          if [ "$base" != "main" ] || [ "$merged_by" != "$OWNER" ] || [ "$is_spec" != "true" ]; then
+            echo "Not a spec PR merged to main by $OWNER; skipping."; exit 0
+          fi
+          changes=$(gh api "repos/$REPO/pulls/$pr/files?per_page=100" \
+            --jq '.[] | select(.status == "added") | .filename
+                  | capture("^openspec/changes/(?<n>[a-z0-9][a-z0-9-]*)/proposal\\.md$").n
+                  | select(. != "archive")')
+          if [ -z "$changes" ]; then
+            echo "PR #$pr adds no change folder; nothing to build."; exit 0
+          fi
+          for c in $changes; do
+            echo "Dispatching build for $c (spec PR #$pr)"
+            gh api -X POST "repos/$REPO/actions/workflows/auto-build.yml/dispatches" \
+              -f ref=main -f "inputs[change]=$c" -f "inputs[spec_pr]=$pr"
+          done
+
+  build:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    concurrency:
+      group: auto-build-${{ inputs.change }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: read
+      id-token: write # the action uses OIDC to get a Claude GitHub App token
+    steps:
+      - name: Check inputs
+        env:
+          CHANGE: ${{ inputs.change }}
+          SPEC_PR: ${{ inputs.spec_pr }}
+          OAUTH_SET: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+        run: |
+          set -euo pipefail
+          [[ "$CHANGE" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "::error::Bad change name: $CHANGE"; exit 1; }
+          [ "$CHANGE" != "archive" ] || { echo "::error::'archive' is not a change"; exit 1; }
+          [[ -z "$SPEC_PR" || "$SPEC_PR" =~ ^[0-9]+$ ]] || { echo "::error::Bad spec PR number: $SPEC_PR"; exit 1; }
+          [ "$OAUTH_SET" = "true" ] || { echo "::error::Repo secret CLAUDE_CODE_OAUTH_TOKEN is not set. See ADR 0009."; exit 1; }
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check the change is approved and unbuilt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANGE: ${{ inputs.change }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          dir="openspec/changes/$CHANGE"
+          [ -f "$dir/proposal.md" ] && [ -f "$dir/tasks.md" ] \
+            || { echo "::error::$dir is not an approved change on main (needs proposal.md and tasks.md)"; exit 1; }
+          if git ls-remote --exit-code --heads origin "auto-build/$CHANGE" >/dev/null; then
+            echo "::error::Branch auto-build/$CHANGE already exists. Delete it to rebuild."; exit 1
+          fi
+          open=$(gh api "repos/$REPO/pulls?state=open&per_page=100" \
+            --jq "[.[] | select(.head.ref | endswith(\"$CHANGE\"))] | length")
+          [ "$open" = "0" ] || { echo "::error::An open PR already builds $CHANGE"; exit 1; }
+
+      - name: Install Rust toolchain (from rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install OpenSpec CLI
+        env:
+          OPENSPEC_TELEMETRY: "0"
+        run: npm install -g @fission-ai/openspec@2.4.1
+
+      - name: Build the change with Claude Code
+        uses: anthropics/claude-code-action@c3d45e8e941e1b2ad7b278c57482d9c5bf1f35b3 # v1.0.99
+        env:
+          OPENSPEC_TELEMETRY: "0"
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # The detect job dispatches this run with GITHUB_TOKEN, so the actor is github-actions[bot].
+          allowed_bots: "github-actions[bot]"
+          claude_args: >-
+            --model ${{ env.MODEL }}
+            --max-turns ${{ env.MAX_TURNS }}
+            --max-budget-usd ${{ env.MAX_BUDGET_USD }}
+            --permission-mode acceptEdits
+            --allowedTools "Read,Edit,Write,Glob,Grep,TodoWrite,Skill,Bash(cargo:*),Bash(openspec:*),Bash(scripts/fitness/rules-crate-purity.sh),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git checkout -b:*),Bash(git add:*),Bash(git commit:*),Bash(git mv:*),Bash(git rm:*),Bash(git push -u origin auto-build/*),Bash(git push origin auto-build/*),Bash(gh pr view:*),Bash(gh issue view:*),Bash(gh pr create:*),Bash(gh pr edit:*),Bash(gh pr ready:*),Bash(ls:*),Bash(mkdir:*)"
+            --disallowedTools "Bash(gh pr merge:*),Bash(gh api:*),Bash(git push --force:*),Bash(git push -f:*),WebFetch,WebSearch"
+          prompt: |
+            You are the build agent for this repository. The OpenSpec change
+            `${{ inputs.change }}` was approved: its spec PR (#${{ inputs.spec_pr }},
+            blank if started by hand) merged to main, and that merge is the
+            approval to build it (ADR 0008). Build it and open the code PR.
+            Nobody will answer questions during this run, so never stop to ask;
+            where a skill says to ask the user, make the safe choice and record
+            it in the PR body.
+
+            Read AGENTS.md first and follow it. The OpenSpec skills are in
+            .agents/skills/ (also loadable with the Skill tool).
+
+            1. Run `git checkout -b auto-build/${{ inputs.change }}`.
+            2. If the spec PR number is set, run
+               `gh pr view ${{ inputs.spec_pr }} --json body` and find its
+               `Refs #N` issue number. Read that issue with `gh issue view N`.
+            3. Apply: follow .agents/skills/openspec-apply-change/SKILL.md for
+               `${{ inputs.change }}`. Work through tasks.md in order and tick
+               each task as you finish it. Commit after each task group with a
+               clear message. After the first commit, push the branch with
+               `git push -u origin auto-build/${{ inputs.change }}` and open a
+               DRAFT PR to main with `gh pr create --draft`, so work is never
+               lost if this run hits its limits. Push again after each commit.
+            4. Never work around the spec. If the spec is wrong, unclear or
+               incomplete, change the spec files in a separate commit whose
+               message starts with `spec:`, explain why in the PR body, and
+               keep going.
+            5. Run all checks and make them pass:
+               `cargo fmt --all --check`,
+               `cargo clippy --workspace --all-targets -- -D warnings`,
+               `cargo test --workspace`,
+               `cargo build -p rules --target wasm32-unknown-unknown`,
+               `scripts/fitness/rules-crate-purity.sh`.
+            6. Verify: follow .agents/skills/openspec-verify-change/SKILL.md.
+               Fix what it finds, then re-run it.
+            7. Archive (integrate) only when verify reports no CRITICAL issues,
+               all tasks are ticked, and you made no `spec:` commits: follow
+               .agents/skills/openspec-archive-change/SKILL.md. If any of those
+               fail, do not archive; the PR stays a draft for the change owner.
+            8. Update the PR (`gh pr edit`). Title: "Build ${{ inputs.change }}".
+               The body starts with `Closes #N` (the issue from step 2, if any),
+               then: a short summary, the task list status, the verify report,
+               the check results, any `spec:` commits and why, any choices you
+               made where a skill would have asked, and the line
+               "Built by the auto-build workflow: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}".
+               If you archived and everything passed, run `gh pr ready`.
+
+            Do not merge anything. Do not edit .github/, other changes'
+            folders, docs/decisions/ or AGENTS.md. Do not push to any branch
+            except auto-build/${{ inputs.change }}.
