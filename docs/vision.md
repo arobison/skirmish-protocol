@@ -4,7 +4,7 @@
 - Last updated: 2026-12-15
 - Status: Draft. Expect it to change as playtesting finds the fun.
 
-This document says what the game is for. It is not a spec: nothing here is checked by tests. Specs, designs and the roadmap are checked against it. Read it before proposing a change (see `AGENTS.md`).
+This document says what the game is for. It is not a spec: nothing here is checked by tests. Specs, designs and the backlog in GitHub issues are checked against it. Read it before proposing a change (see `AGENTS.md`).
 
 ## Pitch
 

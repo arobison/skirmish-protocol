@@ -9,7 +9,7 @@ Skirmish Protocol is an original turn-based tactical battle game, built with spe
 ## Read before proposing
 
 1. `docs/vision.md`: what the game is for, its design pillars and non-goals. Every proposal says which pillar it serves; a change that works against a pillar needs the owner's sign-off first.
-2. `docs/roadmap.md`: the planned order of changes. Start explore from the next item, not a blank page.
+2. The ranked backlog in GitHub issues: the sub-issues of the open milestone issue (labeled `milestone`, now [#21](https://github.com/arobison/skirmish-protocol/issues/21)), in order. Start explore from the highest sub-issue whose *blocked by* issues are all closed, not from a blank page. Read it with `gh api repos/arobison/skirmish-protocol/issues/21/sub_issues` and `gh api repos/arobison/skirmish-protocol/issues/<n>/dependencies/blocked_by`.
 3. `docs/decisions/`: architecture decision records (ADRs). A `design.md` must not contradict an Accepted ADR. To change one, write a new ADR that supersedes it.
 
 ## Where things go
@@ -23,7 +23,8 @@ Skirmish Protocol is an original turn-based tactical battle game, built with spe
 | Agreed behavior of the shipped game | `openspec/specs/` (written only by archive) |
 | Game terms | Glossary in `openspec/config.yaml` |
 | What the game is for: pitch, audience, pillars, non-goals | `docs/vision.md` |
-| The planned order of upcoming changes | `docs/roadmap.md` |
+| Intents, bugs and ideas before a proposal exists | GitHub issues (one intent per issue) |
+| The ranked order of upcoming work | Sub-issue order of the milestone issue; dependencies as *blocked by* links |
 | Decisions that later changes must obey, and why | `docs/decisions/` (ADRs) |
 | CI checks that enforce an ADR | `scripts/fitness/`, run by `.github/workflows/fitness.yml` |
 | Unit stat lines, factions, scenarios | Data files, not specs |
@@ -69,7 +70,9 @@ Skirmish Protocol is an original turn-based tactical battle game, built with spe
 - **A change folder on `main` without a merged code PR is approved, unbuilt work.** Agents may read it to plan dependent changes. Only its own code PR implements it.
 - **Spec fixes found while building** go on the code PR as separate commits whose message starts with `spec:`, and need the change owner's approval before the code PR merges.
 - **One thread per change, start to finish.** One agent session (one thread, one code branch) owns a change from explore through the spec PR, apply, verify and archive. Run each later step for that change in the same thread rather than starting a new one. Why: a new session can't reliably push to another session's branch, so it opens an extra PR; that is how `add-attack-resolution` ended up with PRs #2, #3 and #5.
+- **Auto-build: label a spec PR `spec` to have it built on merge.** When the owner merges it, `.github/workflows/auto-build.yml` runs Claude Code to apply, check, verify and archive the change, and opens the code PR on `auto-build/<change>`. It archives only when verify is clean and it made no `spec:` commits; otherwise the code PR stays a draft. Don't also build a labeled change in an agent session, or there will be two code PRs. See ADR 0009.
 - **Use stacked PRs to split a large code PR into layers,** never to start code before its spec PR merges.
+- **Link every change to its issue.** The spec PR says `Refs #N` and the code PR says `Closes #N`, so the issue closes when the change is built and archived. A spike closes its issue with a link to the resulting ADR. Don't track a change's tasks in the issue: `tasks.md` and `openspec list` already do. Why: the issue holds the intent and its rank; the change holds everything after that, so nothing is tracked twice.
 - **Raise stale approvals.** A change on `main` for more than two review meetings without an open code PR is discussed at the next meeting: build it, revise it, or remove it.
 - **Don't let two open changes modify the same requirement.**
 - **Don't hand-edit generated skill files** in `.agents/skills/`. `openspec update` overwrites them. Put conventions in `openspec/config.yaml` or this file.
