@@ -1,0 +1,71 @@
+# ============================================================================
+# ORG EMULATION (ADR 0010)
+# This workflow writes a Project owned by a personal account. GitHub only lets
+# a classic personal access token write those, so it uses the repo secret
+# ORG_EMULATION_PROJECT_TOKEN (classic PAT, `project` scope only, made by the
+# repo owner). On an organization:
+#   1. Move the Project to the org (or make a new org Project).
+#   2. Replace the secret with a GitHub App token: add an
+#      actions/create-github-app-token step (App permission "Organization
+#      projects: Read and write") and pass its token as PROJECT_TOKEN.
+#   3. Set PROJECT_OWNER_TYPE to "organization" and PROJECT_OWNER to the org.
+#   4. Delete ORG_EMULATION_PROJECT_TOKEN and revoke the PAT.
+# The sync itself (issues are the source of truth, the Project mirrors them)
+# stays: agents read issues, not Projects, on an org too.
+# ============================================================================
+#
+# Backlog sync: copies rank, milestone, stage, type and pillar from the issues
+# into the GitHub Project, one way. See scripts/backlog/sync.js for the rules
+# and docs/backlog.md for how people use the Project.
+#
+# Reordering sub-issues fires no workflow event, so a schedule catches it.
+
+name: Backlog sync
+
+on:
+  issues:
+    types: [opened, edited, closed, reopened, labeled, unlabeled, deleted, transferred]
+  pull_request:
+    types: [opened, edited, closed, reopened, ready_for_review, converted_to_draft, labeled, unlabeled]
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Log what would change without writing anything"
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: backlog-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    # Fork PRs get no secrets; the schedule picks up their changes instead.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read # check out the sync script from this repo's default branch
+      issues: write # native milestones and the `unplaced` label
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: scripts/backlog
+          persist-credentials: false
+      - uses: actions/github-script@v7
+        env:
+          PROJECT_TOKEN: ${{ secrets.ORG_EMULATION_PROJECT_TOKEN }}
+          PROJECT_OWNER_TYPE: user # ORG EMULATION: "organization" on an org
+          PROJECT_OWNER: ${{ github.repository_owner }}
+          PROJECT_NUMBER: "1"
+          DRY_RUN: ${{ inputs.dry_run == true }}
+        with:
+          script: |
+            const sync = require(`${process.env.GITHUB_WORKSPACE}/scripts/backlog/sync.js`);
+            await sync.main({ github, context, core, getOctokit });

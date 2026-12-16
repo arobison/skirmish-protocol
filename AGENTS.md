@@ -74,6 +74,13 @@ Skirmish Protocol is an original turn-based tactical battle game, built with spe
 - **Don't let two open changes modify the same requirement.**
 - **Don't hand-edit generated skill files** in `.agents/skills/`. `openspec update` overwrites them. Put conventions in `openspec/config.yaml` or this file.
 
+## Backlog and the Project (ORG EMULATION)
+
+- **Issues are the backlog's source of truth; the GitHub Project only mirrors them.** Read rank and status from issues with `gh api`, never from the Project. See `docs/backlog.md` and ADR 0010.
+- **Agents never rank, place or close backlog issues.** Don't reorder or add sub-issues of a `milestone` issue, and don't close an intent except through a code PR's `Closes #N`. Those are the owner's calls.
+- **Mark the start of explore** by adding the `exploring` label to the issue, so its Stage shows Exploring.
+- **Mark anything that exists only because this repo is not in a GitHub organization** with an `ORG EMULATION` comment that says how to replace it on an org.
+
 ## Sources
 
 This guidance was collected in December 2026 from:

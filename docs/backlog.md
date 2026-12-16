@@ -1,0 +1,52 @@
+# Backlog: issues, the Project, and triage
+
+The backlog is GitHub issues. The [Project](https://github.com/users/arobison/projects/1) is a read-mostly view of them, kept up to date by `.github/workflows/backlog-sync.yml` (ADR 0010). Edit the issues, not the Project fields: the sync overwrites Stage, Type, Pillar and Rank.
+
+> **ORG EMULATION.** The Project lives in a personal account, so the sync needs a classic personal access token in repo secret `ORG_EMULATION_PROJECT_TOKEN`. ADR 0010 says how to replace it after a move to an organization.
+
+## Where each value comes from
+
+| Project field | Set by | Source on the issue |
+| --- | --- | --- |
+| Milestone (built in) | sync | Which open `milestone` issue it is a sub-issue of (now #21) |
+| Rank | sync | Its position in that issue's sub-issue list; empty when closed or unplaced |
+| Stage | sync | See below |
+| Type | sync | Label `change`, `spike` or `bug` |
+| Pillar | sync | First pillar number under `## Pillar` in the body (`docs/vision.md`) |
+| `unplaced` label | sync | Added to any open issue that is not a sub-issue of a milestone; removed when placed |
+
+**Stage**, first rule that matches wins:
+
+1. **Done:** the issue is closed.
+2. **Verify:** an open, ready-for-review PR says `Closes #N` (the code PR).
+3. **Building:** a draft PR says `Closes #N`, or a spec PR that says `Refs #N` has merged.
+4. **Spec review:** an open spec PR says `Refs #N`. A spec PR is labeled `spec` or adds `openspec/changes/<change>/proposal.md`.
+5. **Exploring:** the issue has the `exploring` label. Add it when explore starts.
+6. **Intent:** anything else.
+
+## Views
+
+| View | Layout | Filter | Group / sort | Use it for |
+| --- | --- | --- | --- | --- |
+| Backlog | Table | `is:open` | Group by Milestone, sort by Rank ascending | Seeing the ranked plan |
+| Triage | Table | `is:open label:unplaced` | Sort by created, newest first | The weekly triage pass |
+| Flow | Board, columns by Stage | `-stage:Intent` | Hide the Intent column | What is moving, what is stuck |
+
+Columns for the table views: Title, Stage, Type, Pillar, Rank, Assignees, Labels.
+
+For people outside the team, link the [milestone page](https://github.com/arobison/skirmish-protocol/milestones): it shows each milestone's progress. A Roadmap (timeline) view needs start and target dates on every item, which this team doesn't estimate, so there isn't one.
+
+## Ranking and placing work
+
+- **Rank:** reorder the sub-issues on the milestone issue (#21). The Project catches up within 30 minutes. Dragging rows in the Project does nothing lasting.
+- **Place:** add the issue as a sub-issue of a milestone issue, at the position you want.
+- **Park:** leave it unplaced. That is a fine state for an idea.
+- **Close:** close it with a one-line reason.
+
+Only the owner ranks, places and closes. Agents never reorder a milestone's sub-issues.
+
+## Setup (once)
+
+1. The owner creates a classic PAT at <https://github.com/settings/tokens/new> with only the `project` scope and an expiry of 90 days or less, and saves it as repo secret `ORG_EMULATION_PROJECT_TOKEN` (Settings → Secrets and variables → Actions). Never paste it anywhere else.
+2. Run **Backlog sync** from the Actions tab, first with *dry run* to read the log, then for real. The first real run creates the Stage, Type, Pillar and Rank fields.
+3. Create the three views above in the Project (GitHub has no API for views).
