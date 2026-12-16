@@ -24,7 +24,9 @@ context: |
   - Health: damage a model can take before it is destroyed
   - Natural roll: the number a die shows before any modifier
 
-  Before proposing, read docs/vision.md (pillars, non-goals) and docs/roadmap.md.
+  Before proposing, read docs/vision.md (pillars, non-goals) and the GitHub issue
+  for the intent; the ranked backlog is the sub-issue order of the milestone issue
+  (see AGENTS.md).
   Every proposal names the pillar it serves. Every design.md follows the Accepted
   ADRs in docs/decisions/; changing one takes a new superseding ADR.
 
