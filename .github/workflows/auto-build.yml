@@ -182,7 +182,9 @@ jobs:
             .agents/skills/ (also loadable with the Skill tool).
 
             STOP OR ASSUME (ADR 0011). Follow the "Stop or assume" rules in
-            AGENTS.md exactly. In short: stop and ask for a behavior change to
+            AGENTS.md exactly. The test: stop when the call is a one-way
+            door or someone else's decision; otherwise state the assumption
+            and continue. Examples: stop and ask for a behavior change to
             a spec, a conflict with a spec or ADR, a new ADR, a gap a player
             would notice, weakening any check, a new dependency or contract,
             out-of-scope work, a size surprise or nearing about 150 turns,

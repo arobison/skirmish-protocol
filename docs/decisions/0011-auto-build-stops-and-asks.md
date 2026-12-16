@@ -11,6 +11,7 @@ ADR 0009 runs the build with nobody watching. A spec never settles everything, s
 
 ## Decision
 
+- The test: a one-way door, or someone else's decision even if reversible, stops the run and asks. A two-way door that is the agent's to make is assumed and recorded.
 - An agent building a change without a person watching follows the "Stop or assume" rules in AGENTS.md. Those rules are the single list: change them there.
 - To stop, it commits and pushes its work, posts one "Decision needed" comment on the code PR (context, 2 to 4 options, recommendation, decision kind), labels the PR `needs-decision`, leaves it a draft and ends the run.
 - Only the repository owner's `@claude` reply on an open `auto-build/*` PR resumes it. The resume run clears the label, writes an answer that changes behavior into the spec as a `spec:` commit, and continues.

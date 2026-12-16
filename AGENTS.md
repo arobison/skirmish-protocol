@@ -82,7 +82,9 @@ Skirmish Protocol is an original turn-based tactical battle game, built with spe
 
 These rules apply to any agent building a change without a person watching, such as the auto-build workflow. Why: an unattended agent's guess on a judgment call quietly becomes a decision nobody made.
 
-**Stop and ask when:**
+**The test:** stop and ask when the call is a one-way door (costly to undo once code is built on it), or when it is someone else's decision even if it is easy to undo, such as a rule, a number a player sees, or an architecture choice an ADR owns. Otherwise it is a two-way door: state the assumption and continue. The lists below are examples of the test, not the whole of it.
+
+**Stop and ask, for example when:**
 
 - **The spec's behavior would change.** Changing what a requirement or scenario says will happen. Fixing a typo or clarifying wording without changing behavior is not a stop; make it a `spec:` commit.
 - **A spec or ADR conflicts.** The change contradicts another spec, an Accepted ADR, or stretches one past what it says.
@@ -95,7 +97,7 @@ These rules apply to any agent building a change without a person watching, such
 - **It is stuck.** Verify or CI still fails after three honest attempts.
 - **It is irreversible or outside the repo.** Secrets, releases, external services.
 
-**Assume and continue** (record it under "Assumptions and open questions" in the PR body) for internal names, file layout, refactors within scope, test structure, and performance tweaks within the stated budgets: anything a reviewer could change without changing behavior.
+**Assume and continue, for example** (record it under "Assumptions and open questions" in the PR body) for internal names, file layout, refactors within scope, test structure, and performance tweaks within the stated budgets: anything a reviewer could change without changing behavior.
 
 ## Backlog and the Project (ORG EMULATION)
 
