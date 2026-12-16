@@ -27,6 +27,7 @@ Skirmish Protocol is an original turn-based tactical battle game, built with spe
 | The ranked order of upcoming work | Sub-issue order of the milestone issue; dependencies as *blocked by* links |
 | Decisions that later changes must obey, and why | `docs/decisions/` (ADRs) |
 | CI checks that enforce an ADR | `scripts/fitness/`, run by `.github/workflows/fitness.yml` |
+| CI checks that enforce the review process (ADR 0013) | `scripts/checks/`, run by `.github/workflows/process-checks.yml` and `judge-check.yml` |
 | Unit stat lines, factions, scenarios | Data files, not specs |
 | Visual design system (colors, type) | A root `DESIGN.md` if one is added, outside `openspec/` |
 
@@ -41,6 +42,8 @@ Skirmish Protocol is an original turn-based tactical battle game, built with spe
 **Scenarios are concrete test cases.** Each uses GIVEN/WHEN/THEN with specific numbers and a specific outcome, and is named for the case it covers ("Natural 1 against the best save", not "Test 2"). Don't restate the requirement.
 
 **Cover the edges, not only the happy path.** For game rules that means natural 1s and 6s, exact table thresholds (doubles, halves, odd numbers), modifier caps, saves pushed past 6+, and empty or destroyed units. Before approving, ask which broken case would upset you most, and check that a scenario covers it.
+
+**Name each scenario's test after it.** Every scenario needs a test, and CI fails without one (ADR 0013). Name the `#[test]` fn after the scenario in snake case, with `+` as `plus` (`Armor pushed past 6+` → `armor_pushed_past_6_plus`), or put `// Scenario: <exact name>` on the line above `#[test]`. CI posts the scenario-to-test table on every PR.
 
 **Record why.** Add a one-line "Why:" to any rule whose reason isn't obvious. Rules will be rebalanced, and the next change needs to know what a rule was protecting.
 
@@ -68,6 +71,7 @@ Skirmish Protocol is an original turn-based tactical battle game, built with spe
 - **Two PRs per rules change.** The spec PR holds the proposal, specs, design and tasks, and merges when the team approves it at review. That merge is the approval and the signal to start building. The code PR holds the implementation, any spec fixes found while building, and the archive. It merges only after verify and archive, so `openspec/specs/` on `main` always matches the code. Why: dependent changes need the approved spec on `main` to plan against, and a merge is a clearer approval than a comment on a draft. (`add-attack-resolution` already follows this: its spec merged in #1 and its code PR is #2.)
 - **One PR for small changes.** A change that adds or modifies no requirement skips the spec PR and ships code, verify and archive in one PR.
 - **A change folder on `main` without a merged code PR is approved, unbuilt work.** Agents may read it to plan dependent changes. Only its own code PR implements it.
+- **A change can't edit what judges it** (ADR 0013). A code PR may not touch `.github/`, `scripts/fitness/`, `scripts/checks/`, `docs/decisions/` or `AGENTS.md`, may not change the living specs except by archiving, and may change its own proposal, design, specs or the test of an approved scenario only in a `spec:` commit. Tests for scenarios the approved change MODIFIED or REMOVED may change with the code. `judge-check.yml` enforces this from `main`. If one of these needs to change, stop and ask; the owner changes it in its own PR.
 - **Spec fixes found while building** go on the code PR as separate commits whose message starts with `spec:`, and need the change owner's approval before the code PR merges.
 - **One thread per change, start to finish.** One agent session (one thread, one code branch) owns a change from explore through the spec PR, apply, verify and archive. Run each later step for that change in the same thread rather than starting a new one. Why: a new session can't reliably push to another session's branch, so it opens an extra PR; that is how `add-attack-resolution` ended up with PRs #2, #3 and #5.
 - **Auto-build: label a spec PR `spec` to have it built on merge.** When the owner merges it, `.github/workflows/auto-build.yml` runs Claude Code to apply, check, verify and archive the change, and opens the code PR on `auto-build/<change>`. It archives only when verify is clean, it made no `spec:` commits and no question is open; otherwise the code PR stays a draft. Don't also build a labeled change in an agent session, or there will be two code PRs. See ADR 0009.
