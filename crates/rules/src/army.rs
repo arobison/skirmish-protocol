@@ -1,0 +1,449 @@
+//! Unit, model and weapon profiles (spec: `army-data`).
+//!
+//! Every profile checks its values when it is built, so a profile that
+//! exists always holds values the rules accept. The ranges are defined once
+//! here, by [`Stat`], and attack resolution uses the same ranges, so a loaded
+//! army can never cause a rejected attack.
+
+use std::fmt;
+
+/// Lowest target number a roll can need: 2 means 2+.
+pub const TARGET_NUMBER_MIN: i32 = 2;
+/// Highest target number a roll can need: 6 means 6+.
+pub const TARGET_NUMBER_MAX: i32 = 6;
+/// Lowest value for Attacks, Power, Resilience, Damage, Health and model
+/// counts.
+pub const AT_LEAST_ONE_MIN: i32 = 1;
+/// Lowest Penetration.
+pub const PENETRATION_MIN: i32 = 0;
+
+/// A stat or count whose value has a range.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Stat {
+    Attacks,
+    Accuracy,
+    Power,
+    Penetration,
+    Damage,
+    Resilience,
+    Armor,
+    Ward,
+    Health,
+    /// How many models a model entry adds, or how many models attack.
+    Count,
+}
+
+impl Stat {
+    /// Whether this is a target number, written 3+.
+    pub fn is_target_number(self) -> bool {
+        matches!(self, Self::Accuracy | Self::Armor | Self::Ward)
+    }
+
+    /// The lowest value the rules accept.
+    pub fn min(self) -> i32 {
+        match self {
+            Self::Accuracy | Self::Armor | Self::Ward => TARGET_NUMBER_MIN,
+            Self::Penetration => PENETRATION_MIN,
+            Self::Attacks
+            | Self::Power
+            | Self::Damage
+            | Self::Resilience
+            | Self::Health
+            | Self::Count => AT_LEAST_ONE_MIN,
+        }
+    }
+
+    /// The highest value the rules accept, if there is one.
+    pub fn max(self) -> Option<i32> {
+        self.is_target_number().then_some(TARGET_NUMBER_MAX)
+    }
+
+    /// Whether the rules accept `value` for this stat.
+    pub fn accepts(self, value: i32) -> bool {
+        value >= self.min() && self.max().is_none_or(|max| value <= max)
+    }
+
+    /// `Ok(value)` if the rules accept it, otherwise the problem.
+    pub fn check(self, value: i32) -> Result<i32, InvalidStat> {
+        if self.accepts(value) {
+            Ok(value)
+        } else {
+            Err(InvalidStat::OutOfRange { stat: self, value })
+        }
+    }
+}
+
+impl fmt::Display for Stat {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let name = match self {
+            Self::Attacks => "Attacks",
+            Self::Accuracy => "Accuracy",
+            Self::Power => "Power",
+            Self::Penetration => "Penetration",
+            Self::Damage => "Damage",
+            Self::Resilience => "Resilience",
+            Self::Armor => "Armor",
+            Self::Ward => "Ward",
+            Self::Health => "Health",
+            Self::Count => "count",
+        };
+        f.write_str(name)
+    }
+}
+
+/// Why a profile could not be built.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum InvalidStat {
+    /// A stat is outside the range the rules accept.
+    OutOfRange { stat: Stat, value: i32 },
+    /// A unit was given no models.
+    UnitHasNoModels,
+    /// An army was given no units.
+    ArmyHasNoUnits,
+}
+
+impl fmt::Display for InvalidStat {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::OutOfRange { stat, value } if stat.is_target_number() => write!(
+                f,
+                "{stat} {value}+ is outside {TARGET_NUMBER_MIN}+ to {TARGET_NUMBER_MAX}+"
+            ),
+            Self::OutOfRange { stat, value } => {
+                write!(f, "{stat} {value} is below {}", stat.min())
+            }
+            Self::UnitHasNoModels => write!(f, "the unit has no models"),
+            Self::ArmyHasNoUnits => write!(f, "the army has no units"),
+        }
+    }
+}
+
+impl std::error::Error for InvalidStat {}
+
+/// A weapon's name and stat line.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct WeaponProfile {
+    name: String,
+    attacks: i32,
+    accuracy: i32,
+    power: i32,
+    penetration: i32,
+    damage: i32,
+}
+
+impl WeaponProfile {
+    /// A weapon, if every value is in range. Accuracy is the target number:
+    /// 3 means 3+.
+    pub fn new(
+        name: impl Into<String>,
+        attacks: i32,
+        accuracy: i32,
+        power: i32,
+        penetration: i32,
+        damage: i32,
+    ) -> Result<Self, InvalidStat> {
+        Ok(Self {
+            name: name.into(),
+            attacks: Stat::Attacks.check(attacks)?,
+            accuracy: Stat::Accuracy.check(accuracy)?,
+            power: Stat::Power.check(power)?,
+            penetration: Stat::Penetration.check(penetration)?,
+            damage: Stat::Damage.check(damage)?,
+        })
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Attacks each model makes with this weapon.
+    pub fn attacks(&self) -> i32 {
+        self.attacks
+    }
+
+    /// Target number on the hit roll: 3 means 3+.
+    pub fn accuracy(&self) -> i32 {
+        self.accuracy
+    }
+
+    /// Compared with the target's Resilience on the harm roll.
+    pub fn power(&self) -> i32 {
+        self.power
+    }
+
+    /// How much the weapon worsens Armor.
+    pub fn penetration(&self) -> i32 {
+        self.penetration
+    }
+
+    /// Health removed from a model per failed save.
+    pub fn damage(&self) -> i32 {
+        self.damage
+    }
+}
+
+/// One model's stat line and weapons.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ModelProfile {
+    resilience: i32,
+    armor: i32,
+    ward: Option<i32>,
+    health: i32,
+    weapons: Vec<WeaponProfile>,
+}
+
+impl ModelProfile {
+    /// A model, if every value is in range. Armor and Ward are target
+    /// numbers: 3 means 3+.
+    pub fn new(
+        resilience: i32,
+        armor: i32,
+        ward: Option<i32>,
+        health: i32,
+        weapons: Vec<WeaponProfile>,
+    ) -> Result<Self, InvalidStat> {
+        Ok(Self {
+            resilience: Stat::Resilience.check(resilience)?,
+            armor: Stat::Armor.check(armor)?,
+            ward: ward.map(|w| Stat::Ward.check(w)).transpose()?,
+            health: Stat::Health.check(health)?,
+            weapons,
+        })
+    }
+
+    /// How hard the model is to harm.
+    pub fn resilience(&self) -> i32 {
+        self.resilience
+    }
+
+    /// Normal save target number: 3 means 3+.
+    pub fn armor(&self) -> i32 {
+        self.armor
+    }
+
+    /// Save target number that Penetration never worsens, if any.
+    pub fn ward(&self) -> Option<i32> {
+        self.ward
+    }
+
+    /// Full Health.
+    pub fn health(&self) -> i32 {
+        self.health
+    }
+
+    /// The weapons the model carries, possibly none.
+    pub fn weapons(&self) -> &[WeaponProfile] {
+        &self.weapons
+    }
+}
+
+/// A unit's name and its models, one entry per model.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct UnitProfile {
+    name: String,
+    models: Vec<ModelProfile>,
+}
+
+impl UnitProfile {
+    /// A unit, if it has at least one model.
+    pub fn new(name: impl Into<String>, models: Vec<ModelProfile>) -> Result<Self, InvalidStat> {
+        if models.is_empty() {
+            return Err(InvalidStat::UnitHasNoModels);
+        }
+        Ok(Self {
+            name: name.into(),
+            models,
+        })
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The unit's models in order.
+    pub fn models(&self) -> &[ModelProfile] {
+        &self.models
+    }
+}
+
+/// A faction's name and its ready-made army.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Army {
+    faction: String,
+    units: Vec<UnitProfile>,
+}
+
+impl Army {
+    /// An army, if it has at least one unit.
+    pub fn new(faction: impl Into<String>, units: Vec<UnitProfile>) -> Result<Self, InvalidStat> {
+        if units.is_empty() {
+            return Err(InvalidStat::ArmyHasNoUnits);
+        }
+        Ok(Self {
+            faction: faction.into(),
+            units,
+        })
+    }
+
+    /// The faction's name.
+    pub fn faction(&self) -> &str {
+        &self.faction
+    }
+
+    /// The army's units in order.
+    pub fn units(&self) -> &[UnitProfile] {
+        &self.units
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::attack::{Attack, InvalidInput, TargetUnit, Weapon, resolve_attack};
+    use crate::dice::ScriptedDice;
+
+    fn out_of_range(stat: Stat, value: i32) -> InvalidStat {
+        InvalidStat::OutOfRange { stat, value }
+    }
+
+    #[test]
+    fn range_limits_are_accepted() {
+        let sharp = WeaponProfile::new("Sharp", 1, 2, 1, 0, 1).unwrap();
+        let blunt = WeaponProfile::new("Blunt", 1, 6, 1, 0, 1).unwrap();
+        assert_eq!(sharp.accuracy(), 2);
+        assert_eq!(sharp.penetration(), 0);
+        assert_eq!(blunt.accuracy(), 6);
+        let model = ModelProfile::new(1, 6, Some(2), 1, vec![sharp, blunt]).unwrap();
+        assert_eq!(model.armor(), 6);
+        assert_eq!(model.ward(), Some(2));
+        assert_eq!(model.health(), 1);
+        assert_eq!(model.resilience(), 1);
+    }
+
+    #[test]
+    fn out_of_range_values_are_rejected() {
+        let w = |a, acc, p, pen, d| WeaponProfile::new("W", a, acc, p, pen, d).unwrap_err();
+        assert_eq!(w(0, 4, 4, 0, 1), out_of_range(Stat::Attacks, 0));
+        assert_eq!(w(1, 1, 4, 0, 1), out_of_range(Stat::Accuracy, 1));
+        assert_eq!(w(1, 7, 4, 0, 1), out_of_range(Stat::Accuracy, 7));
+        assert_eq!(w(1, 4, 0, 0, 1), out_of_range(Stat::Power, 0));
+        assert_eq!(w(1, 4, 4, -1, 1), out_of_range(Stat::Penetration, -1));
+        assert_eq!(w(1, 4, 4, 0, 0), out_of_range(Stat::Damage, 0));
+        let m = |r, a, ward, h| ModelProfile::new(r, a, ward, h, vec![]).unwrap_err();
+        assert_eq!(m(0, 4, None, 1), out_of_range(Stat::Resilience, 0));
+        assert_eq!(m(4, 1, None, 1), out_of_range(Stat::Armor, 1));
+        assert_eq!(m(4, 7, None, 1), out_of_range(Stat::Armor, 7));
+        assert_eq!(m(4, 4, Some(1), 1), out_of_range(Stat::Ward, 1));
+        assert_eq!(m(4, 4, Some(7), 1), out_of_range(Stat::Ward, 7));
+        assert_eq!(m(4, 4, None, 0), out_of_range(Stat::Health, 0));
+        assert_eq!(Stat::Count.check(0), Err(out_of_range(Stat::Count, 0)));
+    }
+
+    #[test]
+    fn empty_units_and_armies_are_rejected() {
+        assert_eq!(
+            UnitProfile::new("Empty", vec![]),
+            Err(InvalidStat::UnitHasNoModels)
+        );
+        assert_eq!(
+            Army::new("Nobody", vec![]),
+            Err(InvalidStat::ArmyHasNoUnits)
+        );
+    }
+
+    #[test]
+    fn messages_name_the_stat_and_value() {
+        assert_eq!(
+            out_of_range(Stat::Health, 0).to_string(),
+            "Health 0 is below 1"
+        );
+        assert_eq!(
+            out_of_range(Stat::Ward, 7).to_string(),
+            "Ward 7+ is outside 2+ to 6+"
+        );
+        assert_eq!(
+            out_of_range(Stat::Penetration, -1).to_string(),
+            "Penetration -1 is below 0"
+        );
+    }
+
+    /// Attack resolution and the profile types accept exactly the same
+    /// values, so a loaded army can never cause a rejected attack.
+    #[test]
+    fn attack_resolution_agrees_on_boundaries() {
+        fn attack_accepts(stat: Stat, value: i32) -> bool {
+            let mut a = Attack {
+                attacking_models: 1,
+                weapon: Weapon {
+                    attacks: 1,
+                    accuracy: 4,
+                    power: 4,
+                    penetration: 0,
+                    damage: 1,
+                },
+                target: TargetUnit {
+                    resilience: 4,
+                    armor: 4,
+                    ward: None,
+                    model_health: vec![1],
+                },
+                target_in_cover: false,
+                attacker_on_high_ground: false,
+                extra_hit_modifiers: vec![],
+                extra_harm_modifiers: vec![],
+            };
+            match stat {
+                Stat::Attacks => a.weapon.attacks = value,
+                Stat::Accuracy => a.weapon.accuracy = value,
+                Stat::Power => a.weapon.power = value,
+                Stat::Penetration => a.weapon.penetration = value,
+                Stat::Damage => a.weapon.damage = value,
+                Stat::Resilience => a.target.resilience = value,
+                Stat::Armor => a.target.armor = value,
+                Stat::Ward => a.target.ward = Some(value),
+                Stat::Health => a.target.model_health = vec![value],
+                Stat::Count => a.attacking_models = value,
+            }
+            // Enough dice for any valid attack built here.
+            let mut dice = ScriptedDice::new(&[1; 128]);
+            match resolve_attack(&a, &mut dice) {
+                Ok(_) => true,
+                Err(
+                    InvalidInput::TargetModelOutOfHealth { .. }
+                    | InvalidInput::AttackingModels(_)
+                    | InvalidInput::Attacks(_)
+                    | InvalidInput::Accuracy(_)
+                    | InvalidInput::Power(_)
+                    | InvalidInput::Penetration(_)
+                    | InvalidInput::Damage(_)
+                    | InvalidInput::Resilience(_)
+                    | InvalidInput::Armor(_)
+                    | InvalidInput::Ward(_),
+                ) => false,
+                Err(e) => panic!("unexpected rejection: {e}"),
+            }
+        }
+
+        let stats = [
+            Stat::Attacks,
+            Stat::Accuracy,
+            Stat::Power,
+            Stat::Penetration,
+            Stat::Damage,
+            Stat::Resilience,
+            Stat::Armor,
+            Stat::Ward,
+            Stat::Health,
+            Stat::Count,
+        ];
+        for stat in stats {
+            for value in -2..=9 {
+                assert_eq!(
+                    attack_accepts(stat, value),
+                    stat.accepts(value),
+                    "{stat} {value}: attack resolution and profiles disagree"
+                );
+            }
+        }
+    }
+}
