@@ -301,9 +301,115 @@ mod tests {
     use super::*;
     use crate::attack::{Attack, InvalidInput, TargetUnit, Weapon, resolve_attack};
     use crate::dice::ScriptedDice;
+    use crate::turn::{Match, MatchSettings, Player, UnitId};
 
     fn out_of_range(stat: Stat, value: i32) -> InvalidStat {
         InvalidStat::OutOfRange { stat, value }
+    }
+
+    fn rifle() -> WeaponProfile {
+        WeaponProfile::new("Rifle", 2, 4, 4, 0, 1).unwrap()
+    }
+
+    fn trooper() -> ModelProfile {
+        ModelProfile::new(4, 4, None, 1, vec![rifle()]).unwrap()
+    }
+
+    fn leader() -> ModelProfile {
+        let pistol = WeaponProfile::new("Pistol", 1, 3, 4, 0, 1).unwrap();
+        let blade = WeaponProfile::new("Blade", 3, 3, 4, 1, 1).unwrap();
+        ModelProfile::new(4, 3, Some(5), 3, vec![pistol, blade]).unwrap()
+    }
+
+    fn squad(name: &str, troopers: usize) -> UnitProfile {
+        UnitProfile::new(name, vec![trooper(); troopers]).unwrap()
+    }
+
+    fn command_team() -> UnitProfile {
+        UnitProfile::new("Command Team", vec![leader(), trooper(), trooper()]).unwrap()
+    }
+
+    /// Two units: "Line Squad" (5 models), then "Command Team" (3).
+    fn army_a() -> Army {
+        Army::new(
+            "Test Faction A",
+            vec![squad("Line Squad", 5), command_team()],
+        )
+        .unwrap()
+    }
+
+    /// Three units.
+    fn army_b() -> Army {
+        Army::new(
+            "Test Faction B",
+            vec![
+                squad("Scouts", 3),
+                squad("Wardens", 4),
+                squad("Sentries", 2),
+            ],
+        )
+        .unwrap()
+    }
+
+    fn start(a: &Army, b: &Army) -> Match {
+        Match::from_armies(
+            MatchSettings::default(),
+            a,
+            b,
+            &mut ScriptedDice::new(&[6, 1]),
+        )
+        .unwrap()
+        .0
+    }
+
+    /// (owner, name, model count) of every unit, in unit id order.
+    fn roster(game: &Match) -> Vec<(Player, String, usize)> {
+        game.units()
+            .iter()
+            .map(|u| (u.owner(), u.name().to_owned(), u.models().len()))
+            .collect()
+    }
+
+    #[test]
+    fn two_different_factions() {
+        let game = start(&army_a(), &army_b());
+        let expected = [
+            (Player::A, "Line Squad", 5),
+            (Player::A, "Command Team", 3),
+            (Player::B, "Scouts", 3),
+            (Player::B, "Wardens", 4),
+            (Player::B, "Sentries", 2),
+        ]
+        .map(|(p, n, m)| (p, n.to_owned(), m));
+        assert_eq!(roster(&game), expected);
+    }
+
+    #[test]
+    fn mirror_match() {
+        let army = army_a();
+        let game = start(&army, &army);
+        let units = game.units();
+        assert_eq!(units.len(), 4);
+        let owners: Vec<Player> = units.iter().map(|u| u.owner()).collect();
+        assert_eq!(owners, [Player::A, Player::A, Player::B, Player::B]);
+        for i in 0..2 {
+            let (a, b) = (&units[i], &units[i + 2]);
+            assert_eq!(a.name(), b.name());
+            assert_eq!(a.models(), b.models(), "same stat lines");
+        }
+        let ids: Vec<UnitId> = units.iter().map(|u| u.id()).collect();
+        assert_eq!(ids, [UnitId(0), UnitId(1), UnitId(2), UnitId(3)]);
+    }
+
+    #[test]
+    fn leader_and_troops_at_start() {
+        let game = start(&army_a(), &army_b());
+        let team = &game.units()[1];
+        assert_eq!(team.name(), "Command Team");
+        let health: Vec<i32> = team.models().iter().map(|m| m.health()).collect();
+        assert_eq!(health, [3, 1, 1]);
+        assert_eq!(team.models()[0].profile(), &leader());
+        assert_eq!(team.models()[1].profile(), &trooper());
     }
 
     #[test]

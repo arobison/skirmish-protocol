@@ -3,7 +3,7 @@
 ## 1. Rules-crate profiles
 
 - [x] 1.1 Add `crates/rules/src/army.rs` with `WeaponProfile`, `ModelProfile`, `UnitProfile`, `Army` and `InvalidStat`, validated constructors and shared range constants used by `attack`; verify with tests for "Range limits are accepted" and a boundary test that `attack::InvalidInput` agrees
-- [ ] 1.2 Add `UnitSetup::from_profile`, `Match::from_armies`, and `Unit::name()` / `models()` with current Health; verify with tests for "Two different factions", "Mirror match" and "Leader and troops at start", and that all existing turn-sequence tests still pass
+- [x] 1.2 Add `UnitSetup::from_profile`, `Match::from_armies`, and `Unit::name()` / `models()` with current Health; verify with tests for "Two different factions", "Mirror match" and "Leader and troops at start", and that all existing turn-sequence tests still pass
 
 ## 2. Content crate
 
