@@ -2,7 +2,7 @@
 
 The game's rules core: a pure, integer-only Rust library with no I/O, networking or rendering. It runs natively on the authoritative server and as WebAssembly in the browser, and both compute identical results from the same inputs and dice seed.
 
-This crate implements the OpenSpec change `add-attack-resolution` (capabilities `dice` and `attack-resolution`).
+This crate implements the OpenSpec changes `add-attack-resolution` (capabilities `dice` and `attack-resolution`) and `add-turn-sequence` (capability `turn-sequence`).
 
 ## Public API
 
@@ -19,6 +19,19 @@ This crate implements the OpenSpec change `add-attack-resolution` (capabilities 
 - `AttackResult`: the roll `log` (each `RollEntry` gives its step, natural value, net modifier, modified value, number needed, outcome and, for a failed save, the damage dealt), the `Totals` (hits, harms, failed saves, Health removed without excess, models destroyed), and each model's Health afterwards.
 - `InvalidInput`: returned, with no dice rolled, when an input is out of range. Its message names the bad input.
 - Helpers: `harm_needed(power, resilience)`, `save_needed(armor, penetration, ward)` and `net_modifier(modifiers)`.
+
+### `rules::turn`
+
+A match is a state machine that changes only through validated orders (ADR 0011).
+
+- `Match::new(MatchSettings, &[UnitSetup], &mut impl Dice) -> Result<(Match, Vec<Event>), SetupError>`: refuses a round count below 1 or a player with no units before rolling anything, then makes the first-player roll (rolling again on ties) and starts round 1. Unit ids (`UnitId`) are positions in the unit list.
+- `Match::apply(Order, &mut impl Dice) -> Result<Vec<Event>, OrderError>`: applies one player's order. An `Order` is `Act { player, unit, action }`, `EndActivation { player }` or `Pass { player }`. The returned events include any automatic passes, round ends and the match end that follow, so the match is always waiting for a player's order or over. A rejected order returns an `OrderError` (`MatchOver`, `NotYourTurn`, `UnitNotEligible`, `ActivationInProgress`, `NoActivation`, `ActionNotAvailable`) and changes nothing.
+- Read-only queries, which take no dice: `eligible_units(player)`, `actions_for(unit)`, `turn()` (`None` once the match is over), `round()`, `first_player()`, `active_unit()`, `result()`, `units()` and `unit(id)`.
+- `Event`: the first-player roll (each attempt), round started, turn started, unit activated, action taken, unit destroyed, activation ended, passed (chosen or automatic), round ended and match ended with its `MatchResult` (`winner: Option<Player>`).
+- `MatchSettings { rounds }` defaults to `DEFAULT_ROUNDS` (5). `Player` is `A` or `B`.
+- `Action` has no variants yet: movement, shooting and close combat add them. Until then a player can only pass. The crate's own tests use a test-only stand-in action.
+
+A match replays exactly from its settings, units, dice seed and list of orders.
 
 ## Example
 
@@ -44,6 +57,34 @@ assert_eq!(result.log.iter().filter(|e| e.step == rules::attack::Step::Hit).coun
 assert_eq!(result, resolve_attack(&attack, &mut SeededDice::new(42)).unwrap());
 // Each failed save against 1-Health models removes one model.
 assert_eq!(result.totals.models_destroyed, result.totals.failed_saves);
+```
+
+Playing a match with the turn sequence:
+
+```rust
+use rules::dice::SeededDice;
+use rules::turn::{Event, Match, MatchResult, MatchSettings, Order, OrderError, Player, UnitSetup};
+
+let units = [UnitSetup::new(Player::A), UnitSetup::new(Player::B), UnitSetup::new(Player::B)];
+let mut dice = SeededDice::new(42);
+let (mut game, mut log) = Match::new(MatchSettings::default(), &units, &mut dice).unwrap();
+assert!(matches!(log[0], Event::FirstPlayerRoll { .. }));
+
+// An order out of turn is rejected and changes nothing.
+let first = game.turn().unwrap();
+let before = game.clone();
+let out_of_turn = Order::Pass { player: first.other() };
+assert_eq!(game.apply(out_of_turn, &mut dice), Err(OrderError::NotYourTurn(first.other())));
+assert_eq!(game, before);
+
+// No actions exist yet, so players pass; two passes in a row end a round.
+while let Some(player) = game.turn() {
+    log.extend(game.apply(Order::Pass { player }, &mut dice).unwrap());
+}
+assert_eq!(game.round(), 5);
+let no_winner = MatchResult { winner: None };
+assert_eq!(game.result(), Some(no_winner));
+assert_eq!(log[log.len() - 2..], [Event::RoundEnded { round: 5 }, Event::MatchEnded { result: no_winner }]);
 ```
 
 ## Checks

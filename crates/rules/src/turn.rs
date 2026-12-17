@@ -1,0 +1,1337 @@
+//! Running a match as rounds of alternating unit activations (spec:
+//! `turn-sequence`).
+//!
+//! A [`Match`] is a state machine (ADR 0011). [`Match::new`] makes the
+//! first-player roll and starts round 1. After that the match changes only
+//! through [`Match::apply`], which takes one player's [`Order`] and returns
+//! the [`Event`]s it caused, or an [`OrderError`] that leaves the match
+//! unchanged. The questions a player can ask, [`Match::eligible_units`] and
+//! [`Match::actions_for`], take `&self` and no dice, so asking changes
+//! nothing.
+
+use std::fmt;
+
+use crate::dice::Dice;
+
+#[cfg(test)]
+mod random_play;
+
+/// The number of rounds in a match unless its settings say otherwise.
+///
+/// Moves into match data when scenario data exists.
+pub const DEFAULT_ROUNDS: u32 = 5;
+
+/// One of the two players in a match.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Player {
+    A,
+    B,
+}
+
+impl Player {
+    /// The other player.
+    pub fn other(self) -> Self {
+        match self {
+            Self::A => Self::B,
+            Self::B => Self::A,
+        }
+    }
+}
+
+impl fmt::Display for Player {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::A => write!(f, "player A"),
+            Self::B => write!(f, "player B"),
+        }
+    }
+}
+
+/// Identifies a unit in a match: its position in the list given to
+/// [`Match::new`], counting from 0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct UnitId(pub u32);
+
+impl fmt::Display for UnitId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "unit {}", self.0)
+    }
+}
+
+/// A unit as it enters a match.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct UnitSetup {
+    /// The player the unit belongs to.
+    pub owner: Player,
+    #[cfg(test)]
+    test_budget: TestBudget,
+}
+
+impl UnitSetup {
+    /// A unit belonging to `owner`.
+    pub fn new(owner: Player) -> Self {
+        Self {
+            owner,
+            #[cfg(test)]
+            test_budget: TestBudget::default(),
+        }
+    }
+}
+
+/// A unit in a match.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Unit {
+    id: UnitId,
+    owner: Player,
+    destroyed: bool,
+    activated_this_round: bool,
+    #[cfg(test)]
+    test_budget: TestBudget,
+    #[cfg(test)]
+    test_actions_taken: u32,
+}
+
+impl Unit {
+    /// The unit's id.
+    pub fn id(&self) -> UnitId {
+        self.id
+    }
+
+    /// The player the unit belongs to.
+    pub fn owner(&self) -> Player {
+        self.owner
+    }
+
+    /// Whether the unit has been destroyed.
+    pub fn destroyed(&self) -> bool {
+        self.destroyed
+    }
+
+    /// Whether the unit has activated in the current round.
+    pub fn activated_this_round(&self) -> bool {
+        self.activated_this_round
+    }
+}
+
+/// Settings that shape a whole match.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct MatchSettings {
+    /// How many rounds the match lasts, unless a side is wiped out first.
+    pub rounds: u32,
+}
+
+impl Default for MatchSettings {
+    fn default() -> Self {
+        Self {
+            rounds: DEFAULT_ROUNDS,
+        }
+    }
+}
+
+/// Why a match could not be set up. No dice were rolled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SetupError {
+    /// The round count is below 1.
+    RoundCount(u32),
+    /// This player has no units.
+    NoUnits(Player),
+}
+
+impl fmt::Display for SetupError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::RoundCount(n) => write!(f, "round count must be at least 1, got {n}"),
+            Self::NoUnits(player) => write!(f, "{player} has no units"),
+        }
+    }
+}
+
+impl std::error::Error for SetupError {}
+
+/// Something a unit can do during its activation.
+///
+/// There are no real actions yet: movement, shooting and close combat add
+/// them as new variants. Until then only tests can construct one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Action {
+    /// The stand-in action that exists only in this crate's tests.
+    #[cfg(test)]
+    Test(TestAction),
+}
+
+/// The test-only stand-in action.
+#[cfg(test)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TestAction {
+    /// Does nothing except use up one of the unit's test actions.
+    Step,
+    /// Destroys the given unit.
+    Destroy(UnitId),
+    /// Destroys the given unit and the acting unit together.
+    DestroyWithSelf(UnitId),
+}
+
+/// An order from a player.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Order {
+    /// Have `unit` carry out `action`. The first action activates the unit.
+    Act {
+        player: Player,
+        unit: UnitId,
+        action: Action,
+    },
+    /// End the activation in progress.
+    EndActivation { player: Player },
+    /// Pass the turn.
+    Pass { player: Player },
+}
+
+impl Order {
+    /// The player who gave the order.
+    pub fn player(&self) -> Player {
+        match *self {
+            Self::Act { player, .. } | Self::EndActivation { player } | Self::Pass { player } => {
+                player
+            }
+        }
+    }
+}
+
+/// Why an order was rejected. The match did not change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum OrderError {
+    /// The match has ended.
+    MatchOver,
+    /// It is not this player's turn.
+    NotYourTurn(Player),
+    /// The unit cannot activate: it is not the player's, does not exist, is
+    /// destroyed or has activated this round.
+    UnitNotEligible(UnitId),
+    /// Another unit's activation is in progress; only it may act, or the
+    /// player may end it.
+    ActivationInProgress(UnitId),
+    /// No activation is in progress to end.
+    NoActivation,
+    /// The unit cannot take that action now.
+    ActionNotAvailable(UnitId),
+}
+
+impl fmt::Display for OrderError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::MatchOver => write!(f, "the match has ended"),
+            Self::NotYourTurn(player) => write!(f, "it is not {player}'s turn"),
+            Self::UnitNotEligible(unit) => write!(f, "{unit} is not eligible to activate"),
+            Self::ActivationInProgress(unit) => {
+                write!(f, "{unit}'s activation is in progress")
+            }
+            Self::NoActivation => write!(f, "no activation is in progress"),
+            Self::ActionNotAvailable(unit) => {
+                write!(f, "{unit} cannot take that action now")
+            }
+        }
+    }
+}
+
+impl std::error::Error for OrderError {}
+
+/// How a match ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct MatchResult {
+    /// The winner, or `None` if the match ended with no winner.
+    pub winner: Option<Player>,
+}
+
+/// Something that happened in a match, in the order it happened.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Event {
+    /// One attempt at the first-player roll: each player's die.
+    FirstPlayerRoll { a: u8, b: u8 },
+    /// A round started, and `first_player` takes its first turn.
+    RoundStarted { round: u32, first_player: Player },
+    /// A player's turn started.
+    TurnStarted { player: Player },
+    /// A unit took its first action this round and is now activated.
+    UnitActivated { unit: UnitId },
+    /// A unit carried out an action.
+    ActionTaken { unit: UnitId, action: Action },
+    /// A unit was destroyed.
+    UnitDestroyed { unit: UnitId },
+    /// A unit's activation ended.
+    ActivationEnded { unit: UnitId },
+    /// A player passed, by choice or automatically.
+    Passed { player: Player, automatic: bool },
+    /// A round ended.
+    RoundEnded { round: u32 },
+    /// The match ended.
+    MatchEnded { result: MatchResult },
+}
+
+/// A match in progress or finished.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Match {
+    settings: MatchSettings,
+    units: Vec<Unit>,
+    round: u32,
+    first_player: Player,
+    turn: Player,
+    active: Option<UnitId>,
+    previous_turn_passed: bool,
+    result: Option<MatchResult>,
+}
+
+impl Match {
+    /// Sets up a match: validates the settings and units, makes the
+    /// first-player roll with `dice` and starts round 1.
+    ///
+    /// Returns the match, waiting for the first player's order, and the
+    /// events so far. Unit ids are positions in `units`.
+    pub fn new(
+        settings: MatchSettings,
+        units: &[UnitSetup],
+        dice: &mut impl Dice,
+    ) -> Result<(Self, Vec<Event>), SetupError> {
+        if settings.rounds < 1 {
+            return Err(SetupError::RoundCount(settings.rounds));
+        }
+        for player in [Player::A, Player::B] {
+            if !units.iter().any(|u| u.owner == player) {
+                return Err(SetupError::NoUnits(player));
+            }
+        }
+
+        let mut events = Vec::new();
+        let first_player = loop {
+            let a = dice.roll_d6();
+            let b = dice.roll_d6();
+            events.push(Event::FirstPlayerRoll { a, b });
+            if a > b {
+                break Player::A;
+            }
+            if b > a {
+                break Player::B;
+            }
+        };
+
+        let units = units
+            .iter()
+            .enumerate()
+            .map(|(i, setup)| Unit {
+                id: UnitId(i as u32),
+                owner: setup.owner,
+                destroyed: false,
+                activated_this_round: false,
+                #[cfg(test)]
+                test_budget: setup.test_budget,
+                #[cfg(test)]
+                test_actions_taken: 0,
+            })
+            .collect();
+        let mut game = Self {
+            settings,
+            units,
+            round: 1,
+            first_player,
+            turn: first_player,
+            active: None,
+            previous_turn_passed: false,
+            result: None,
+        };
+        events.push(Event::RoundStarted {
+            round: 1,
+            first_player,
+        });
+        game.start_turn(first_player, &mut events);
+        Ok((game, events))
+    }
+
+    /// The match settings.
+    pub fn settings(&self) -> MatchSettings {
+        self.settings
+    }
+
+    /// The current round, counting from 1. After the match ends, the last
+    /// round played.
+    pub fn round(&self) -> u32 {
+        self.round
+    }
+
+    /// The player who took the first turn of the current round.
+    pub fn first_player(&self) -> Player {
+        self.first_player
+    }
+
+    /// Whose turn it is, or `None` once the match has ended.
+    pub fn turn(&self) -> Option<Player> {
+        self.result.is_none().then_some(self.turn)
+    }
+
+    /// The unit whose activation is in progress, if any.
+    pub fn active_unit(&self) -> Option<UnitId> {
+        self.active
+    }
+
+    /// How the match ended, or `None` while it is in progress.
+    pub fn result(&self) -> Option<MatchResult> {
+        self.result
+    }
+
+    /// Every unit in the match, in id order.
+    pub fn units(&self) -> &[Unit] {
+        &self.units
+    }
+
+    /// The unit with this id, if there is one.
+    pub fn unit(&self, id: UnitId) -> Option<&Unit> {
+        self.units.get(id.0 as usize)
+    }
+
+    /// The units `player` could activate now: their own units that are not
+    /// destroyed and have not activated this round. Empty when it is not
+    /// `player`'s turn or the match has ended.
+    pub fn eligible_units(&self, player: Player) -> Vec<UnitId> {
+        if self.turn() != Some(player) {
+            return Vec::new();
+        }
+        self.units
+            .iter()
+            .filter(|u| self.is_eligible(u.id))
+            .map(|u| u.id)
+            .collect()
+    }
+
+    /// The actions `unit` can take right now: those of the unit whose
+    /// activation is in progress, or, when none is, of an eligible unit.
+    /// Empty for any other unit.
+    pub fn actions_for(&self, unit: UnitId) -> Vec<Action> {
+        let can_act = match self.active {
+            Some(active) => active == unit && self.result.is_none(),
+            None => self.is_eligible(unit),
+        };
+        if can_act {
+            self.unit_actions(unit)
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// Applies one player's order. Returns the events it caused, including
+    /// any automatic passes and round changes that follow, so the match is
+    /// then waiting for a player's order or has ended.
+    ///
+    /// A rejected order changes nothing.
+    pub fn apply(&mut self, order: Order, dice: &mut impl Dice) -> Result<Vec<Event>, OrderError> {
+        self.check(order)?;
+        let mut events = Vec::new();
+        match order {
+            Order::Act { unit, action, .. } => {
+                if self.active.is_none() {
+                    self.active = Some(unit);
+                    self.units[unit.0 as usize].activated_this_round = true;
+                    events.push(Event::UnitActivated { unit });
+                }
+                events.push(Event::ActionTaken { unit, action });
+                self.carry_out(unit, action, dice, &mut events);
+                if let Some(result) = self.elimination() {
+                    self.active = None;
+                    events.push(Event::ActivationEnded { unit });
+                    self.end_match(result, &mut events);
+                } else if self.actions_for(unit).is_empty() {
+                    self.end_activation(&mut events);
+                }
+            }
+            Order::EndActivation { .. } => self.end_activation(&mut events),
+            Order::Pass { player } => self.pass(player, false, &mut events),
+        }
+        Ok(events)
+    }
+
+    /// Checks an order against the current state without changing anything.
+    fn check(&self, order: Order) -> Result<(), OrderError> {
+        if self.result.is_some() {
+            return Err(OrderError::MatchOver);
+        }
+        let player = order.player();
+        if player != self.turn {
+            return Err(OrderError::NotYourTurn(player));
+        }
+        match order {
+            Order::Act { unit, action, .. } => {
+                match self.active {
+                    Some(active) if active != unit => {
+                        return Err(OrderError::ActivationInProgress(active));
+                    }
+                    Some(_) => {}
+                    None if !self.is_eligible(unit) => {
+                        return Err(OrderError::UnitNotEligible(unit));
+                    }
+                    None => {}
+                }
+                if !self.actions_for(unit).contains(&action) {
+                    return Err(OrderError::ActionNotAvailable(unit));
+                }
+            }
+            Order::EndActivation { .. } => {
+                if self.active.is_none() {
+                    return Err(OrderError::NoActivation);
+                }
+            }
+            Order::Pass { .. } => {
+                if let Some(active) = self.active {
+                    return Err(OrderError::ActivationInProgress(active));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn is_eligible(&self, unit: UnitId) -> bool {
+        self.result.is_none()
+            && self
+                .unit(unit)
+                .is_some_and(|u| u.owner == self.turn && !u.destroyed && !u.activated_this_round)
+    }
+
+    /// The winner if a side has no units left, or `None` while both do.
+    fn elimination(&self) -> Option<MatchResult> {
+        let alive = |player| self.units.iter().any(|u| u.owner == player && !u.destroyed);
+        match (alive(Player::A), alive(Player::B)) {
+            (true, true) => None,
+            (true, false) => Some(MatchResult {
+                winner: Some(Player::A),
+            }),
+            (false, true) => Some(MatchResult {
+                winner: Some(Player::B),
+            }),
+            (false, false) => Some(MatchResult { winner: None }),
+        }
+    }
+
+    fn start_turn(&mut self, player: Player, events: &mut Vec<Event>) {
+        self.turn = player;
+        events.push(Event::TurnStarted { player });
+        if self.eligible_units(player).is_empty() {
+            self.pass(player, true, events);
+        }
+    }
+
+    fn end_activation(&mut self, events: &mut Vec<Event>) {
+        if let Some(unit) = self.active.take() {
+            events.push(Event::ActivationEnded { unit });
+            self.previous_turn_passed = false;
+            self.start_turn(self.turn.other(), events);
+        }
+    }
+
+    fn pass(&mut self, player: Player, automatic: bool, events: &mut Vec<Event>) {
+        events.push(Event::Passed { player, automatic });
+        if self.previous_turn_passed {
+            self.end_round(events);
+        } else {
+            self.previous_turn_passed = true;
+            self.start_turn(player.other(), events);
+        }
+    }
+
+    fn end_round(&mut self, events: &mut Vec<Event>) {
+        events.push(Event::RoundEnded { round: self.round });
+        if self.round >= self.settings.rounds {
+            self.end_match(MatchResult { winner: None }, events);
+            return;
+        }
+        self.round += 1;
+        self.first_player = self.first_player.other();
+        self.previous_turn_passed = false;
+        for unit in &mut self.units {
+            unit.activated_this_round = false;
+            #[cfg(test)]
+            {
+                unit.test_actions_taken = 0;
+            }
+        }
+        events.push(Event::RoundStarted {
+            round: self.round,
+            first_player: self.first_player,
+        });
+        self.start_turn(self.first_player, events);
+    }
+
+    fn end_match(&mut self, result: MatchResult, events: &mut Vec<Event>) {
+        self.result = Some(result);
+        events.push(Event::MatchEnded { result });
+    }
+
+    /// Every action a unit has, ignoring whether it may act now.
+    #[cfg(not(test))]
+    fn unit_actions(&self, _unit: UnitId) -> Vec<Action> {
+        Vec::new()
+    }
+
+    #[cfg(not(test))]
+    fn carry_out(
+        &mut self,
+        _unit: UnitId,
+        action: Action,
+        _dice: &mut impl Dice,
+        _events: &mut Vec<Event>,
+    ) {
+        match action {}
+    }
+
+    /// Every action a unit has, ignoring whether it may act now.
+    #[cfg(test)]
+    fn unit_actions(&self, unit: UnitId) -> Vec<Action> {
+        let Some(u) = self.unit(unit) else {
+            return Vec::new();
+        };
+        if u.destroyed || u.test_actions_taken >= u.test_budget.actions {
+            return Vec::new();
+        }
+        let mut list = vec![Action::Test(TestAction::Step)];
+        if u.test_budget.can_destroy {
+            for target in self.units.iter().filter(|t| !t.destroyed) {
+                list.push(Action::Test(TestAction::Destroy(target.id)));
+                if target.id != unit {
+                    list.push(Action::Test(TestAction::DestroyWithSelf(target.id)));
+                }
+            }
+        }
+        list
+    }
+
+    #[cfg(test)]
+    fn carry_out(
+        &mut self,
+        unit: UnitId,
+        action: Action,
+        _dice: &mut impl Dice,
+        events: &mut Vec<Event>,
+    ) {
+        self.units[unit.0 as usize].test_actions_taken += 1;
+        let Action::Test(test_action) = action;
+        let targets = match test_action {
+            TestAction::Step => vec![],
+            TestAction::Destroy(target) => vec![target],
+            TestAction::DestroyWithSelf(target) => vec![target, unit],
+        };
+        for target in targets {
+            self.units[target.0 as usize].destroyed = true;
+            events.push(Event::UnitDestroyed { unit: target });
+        }
+    }
+}
+
+/// What the test action may do for one unit. Exists only in tests.
+#[cfg(test)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+struct TestBudget {
+    /// Test actions the unit can take each round.
+    actions: u32,
+    /// Whether the unit may use the destroying forms.
+    can_destroy: bool,
+}
+
+#[cfg(test)]
+impl UnitSetup {
+    /// A test unit with `actions` test actions per round.
+    pub(crate) fn with_test_actions(owner: Player, actions: u32, can_destroy: bool) -> Self {
+        Self {
+            owner,
+            test_budget: TestBudget {
+                actions,
+                can_destroy,
+            },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dice::ScriptedDice;
+
+    const A: Player = Player::A;
+    const B: Player = Player::B;
+    const STEP: Action = Action::Test(TestAction::Step);
+
+    fn destroy(unit: u32) -> Action {
+        Action::Test(TestAction::Destroy(UnitId(unit)))
+    }
+
+    /// `a` units for player A, then `b` for player B, each with `budget`
+    /// test actions per round and able to destroy.
+    fn units(a: usize, b: usize, budget: u32) -> Vec<UnitSetup> {
+        let mut list = vec![UnitSetup::with_test_actions(A, budget, true); a];
+        list.extend(vec![UnitSetup::with_test_actions(B, budget, true); b]);
+        list
+    }
+
+    fn rounds(n: u32) -> MatchSettings {
+        MatchSettings { rounds: n }
+    }
+
+    /// A match in which `first` goes first in round 1.
+    fn start(settings: MatchSettings, units: &[UnitSetup], first: Player) -> Match {
+        let script = if first == A { [6, 1] } else { [1, 6] };
+        Match::new(settings, units, &mut ScriptedDice::new(&script))
+            .unwrap()
+            .0
+    }
+
+    /// Applies an order that must succeed. No dice are available to it.
+    fn ok(game: &mut Match, order: Order) -> Vec<Event> {
+        game.apply(order, &mut ScriptedDice::new(&[]))
+            .unwrap_or_else(|e| panic!("{order:?} rejected: {e}"))
+    }
+
+    /// Applies an order that must be rejected, and checks nothing changed.
+    fn rejected(game: &mut Match, order: Order) -> OrderError {
+        let before = game.clone();
+        let err = game
+            .apply(order, &mut ScriptedDice::new(&[]))
+            .expect_err("order should be rejected");
+        assert_eq!(*game, before, "a rejected order changed the match");
+        err
+    }
+
+    fn act(player: Player, unit: u32, action: Action) -> Order {
+        Order::Act {
+            player,
+            unit: UnitId(unit),
+            action,
+        }
+    }
+
+    fn step(player: Player, unit: u32) -> Order {
+        act(player, unit, STEP)
+    }
+
+    fn end(player: Player) -> Order {
+        Order::EndActivation { player }
+    }
+
+    fn pass(player: Player) -> Order {
+        Order::Pass { player }
+    }
+
+    fn ids(list: &[u32]) -> Vec<UnitId> {
+        list.iter().map(|&i| UnitId(i)).collect()
+    }
+
+    /// Each turn in `events` as (player, what they did): "act" for an
+    /// activation, "pass" for a chosen pass, "auto" for an automatic one.
+    fn turn_log(events: &[Event]) -> Vec<(Player, &'static str)> {
+        let mut log = Vec::new();
+        for pair in events.windows(2) {
+            if let Event::TurnStarted { player } = pair[0] {
+                let kind = match pair[1] {
+                    Event::Passed {
+                        automatic: true, ..
+                    } => "auto",
+                    Event::Passed { .. } => "pass",
+                    _ => "act",
+                };
+                log.push((player, kind));
+            }
+        }
+        log
+    }
+
+    // Requirement: Match setup is validated
+
+    #[test]
+    fn zero_rounds() {
+        let mut dice = ScriptedDice::new(&[]);
+        let err = Match::new(rounds(0), &units(1, 1, 1), &mut dice).unwrap_err();
+        assert_eq!(err, SetupError::RoundCount(0));
+        assert!(err.to_string().contains("round count"));
+        assert_eq!(dice.rolls_made(), 0);
+    }
+
+    #[test]
+    fn player_without_units() {
+        let mut dice = ScriptedDice::new(&[]);
+        let err = Match::new(rounds(5), &units(2, 0, 1), &mut dice).unwrap_err();
+        assert_eq!(err, SetupError::NoUnits(B));
+        assert!(err.to_string().contains("player B"));
+        assert_eq!(dice.rolls_made(), 0);
+    }
+
+    // Requirement: First-player roll decides round 1
+
+    #[test]
+    fn higher_roll_goes_first() {
+        let mut dice = ScriptedDice::new(&[5, 3]);
+        let (game, events) = Match::new(rounds(5), &units(1, 1, 1), &mut dice).unwrap();
+        assert_eq!(game.turn(), Some(A));
+        assert_eq!(game.first_player(), A);
+        assert_eq!(
+            events,
+            vec![
+                Event::FirstPlayerRoll { a: 5, b: 3 },
+                Event::RoundStarted {
+                    round: 1,
+                    first_player: A
+                },
+                Event::TurnStarted { player: A },
+            ]
+        );
+    }
+
+    #[test]
+    fn tie_is_rolled_again() {
+        let mut dice = ScriptedDice::new(&[4, 4, 2, 6]);
+        let (game, events) = Match::new(rounds(5), &units(1, 1, 1), &mut dice).unwrap();
+        assert_eq!(game.turn(), Some(B));
+        assert_eq!(dice.rolls_made(), 4);
+        assert_eq!(
+            events[..2],
+            [
+                Event::FirstPlayerRoll { a: 4, b: 4 },
+                Event::FirstPlayerRoll { a: 2, b: 6 },
+            ]
+        );
+    }
+
+    #[test]
+    fn natural_6_against_natural_1() {
+        let mut dice = ScriptedDice::new(&[1, 6]);
+        let (game, _) = Match::new(rounds(5), &units(1, 1, 1), &mut dice).unwrap();
+        assert_eq!(game.turn(), Some(B));
+        assert_eq!(game.round(), 1);
+    }
+
+    // Requirement: Eligible units
+
+    #[test]
+    fn unit_already_activated_this_round() {
+        // A: X=0, Y=1. B: 2, 3.
+        let mut game = start(rounds(5), &units(2, 2, 1), A);
+        ok(&mut game, step(A, 0));
+        ok(&mut game, step(B, 2));
+        assert_eq!(game.turn(), Some(A));
+        assert_eq!(
+            rejected(&mut game, step(A, 0)),
+            OrderError::UnitNotEligible(UnitId(0))
+        );
+    }
+
+    // Scenario: Opponent's unit
+    #[test]
+    fn opponents_unit() {
+        let mut game = start(rounds(5), &units(1, 1, 1), A);
+        assert_eq!(
+            rejected(&mut game, step(A, 1)),
+            OrderError::UnitNotEligible(UnitId(1))
+        );
+    }
+
+    #[test]
+    fn destroyed_before_activating() {
+        // A: X=0. B: Y=1, Z=2.
+        let mut game = start(rounds(5), &units(1, 2, 1), A);
+        let events = ok(&mut game, act(A, 0, destroy(1)));
+        assert!(events.contains(&Event::UnitDestroyed { unit: UnitId(1) }));
+        assert_eq!(game.turn(), Some(B));
+        assert_eq!(
+            rejected(&mut game, step(B, 1)),
+            OrderError::UnitNotEligible(UnitId(1))
+        );
+    }
+
+    #[test]
+    fn eligible_again_next_round() {
+        let mut game = start(rounds(5), &units(1, 1, 1), A);
+        ok(&mut game, step(A, 0));
+        // B's activation ends round 1 (both pass automatically); B goes
+        // first in round 2.
+        ok(&mut game, step(B, 1));
+        assert_eq!((game.round(), game.turn()), (2, Some(B)));
+        ok(&mut game, step(B, 1));
+        assert_eq!(game.turn(), Some(A));
+        assert_eq!(game.eligible_units(A), ids(&[0]));
+    }
+
+    // Requirement: Asking for options changes nothing
+
+    #[test]
+    fn repeated_questions() {
+        let mut game = start(rounds(5), &units(2, 2, 2), A);
+        ok(&mut game, step(A, 0));
+        let before = game.clone();
+        // The queries take no dice, so they cannot roll any.
+        for _ in 0..10 {
+            for player in [A, B] {
+                let _ = game.eligible_units(player);
+            }
+            for unit in 0..4 {
+                let _ = game.actions_for(UnitId(unit));
+            }
+        }
+        assert_eq!(game, before);
+    }
+
+    // Requirement: A turn is one activation or one pass
+
+    #[test]
+    fn activating_takes_the_turn() {
+        let mut game = start(rounds(5), &units(2, 2, 2), A);
+        ok(&mut game, step(A, 0));
+        assert_eq!(game.turn(), Some(A));
+        let events = ok(&mut game, end(A));
+        assert_eq!(
+            events,
+            vec![
+                Event::ActivationEnded { unit: UnitId(0) },
+                Event::TurnStarted { player: B },
+            ]
+        );
+        assert_eq!(game.turn(), Some(B));
+    }
+
+    #[test]
+    fn passing_takes_the_turn() {
+        let mut game = start(rounds(5), &units(2, 2, 1), A);
+        let events = ok(&mut game, pass(A));
+        assert_eq!(
+            events,
+            vec![
+                Event::Passed {
+                    player: A,
+                    automatic: false
+                },
+                Event::TurnStarted { player: B },
+            ]
+        );
+        assert_eq!(game.turn(), Some(B));
+        assert!(game.units().iter().all(|u| !u.activated_this_round()));
+    }
+
+    // Requirement: The first action activates a unit
+
+    #[test]
+    fn looking_commits_nothing() {
+        // A: X=0, Y=1. B: 2, 3.
+        let mut game = start(rounds(5), &units(2, 2, 1), A);
+        assert!(!game.actions_for(UnitId(0)).is_empty());
+        assert!(!game.actions_for(UnitId(1)).is_empty());
+        let events = ok(&mut game, step(A, 1));
+        assert_eq!(events[0], Event::UnitActivated { unit: UnitId(1) });
+        assert!(game.unit(UnitId(1)).unwrap().activated_this_round());
+        ok(&mut game, step(B, 2));
+        assert_eq!(game.eligible_units(A), ids(&[0]));
+    }
+
+    // Requirement: One unit acts per activation
+
+    #[test]
+    fn switching_units_mid_activation() {
+        let mut game = start(rounds(5), &units(2, 2, 2), A);
+        ok(&mut game, step(A, 0));
+        assert_eq!(
+            rejected(&mut game, step(A, 1)),
+            OrderError::ActivationInProgress(UnitId(0))
+        );
+        assert_eq!(game.active_unit(), Some(UnitId(0)));
+    }
+
+    #[test]
+    fn passing_mid_activation() {
+        let mut game = start(rounds(5), &units(2, 2, 2), A);
+        ok(&mut game, step(A, 0));
+        assert_eq!(
+            rejected(&mut game, pass(A)),
+            OrderError::ActivationInProgress(UnitId(0))
+        );
+        assert_eq!(game.active_unit(), Some(UnitId(0)));
+    }
+
+    // Requirement: Activation end
+
+    #[test]
+    fn player_ends_the_activation() {
+        let mut game = start(rounds(5), &units(1, 1, 3), A);
+        ok(&mut game, step(A, 0));
+        assert!(!game.actions_for(UnitId(0)).is_empty());
+        let events = ok(&mut game, end(A));
+        assert_eq!(events[0], Event::ActivationEnded { unit: UnitId(0) });
+        assert_eq!(game.active_unit(), None);
+        assert_eq!(game.turn(), Some(B));
+    }
+
+    #[test]
+    fn no_action_left() {
+        let mut game = start(rounds(5), &units(1, 1, 1), A);
+        let events = ok(&mut game, step(A, 0));
+        assert_eq!(
+            events,
+            vec![
+                Event::UnitActivated { unit: UnitId(0) },
+                Event::ActionTaken {
+                    unit: UnitId(0),
+                    action: STEP
+                },
+                Event::ActivationEnded { unit: UnitId(0) },
+                Event::TurnStarted { player: B },
+            ]
+        );
+        assert_eq!(game.turn(), Some(B));
+    }
+
+    #[test]
+    fn unit_destroyed_during_its_activation() {
+        // A: X=0, 1. B: 2. X has actions left but destroys itself.
+        let mut game = start(rounds(5), &units(2, 1, 3), A);
+        let events = ok(&mut game, act(A, 0, destroy(0)));
+        assert_eq!(
+            events[2..],
+            [
+                Event::UnitDestroyed { unit: UnitId(0) },
+                Event::ActivationEnded { unit: UnitId(0) },
+                Event::TurnStarted { player: B },
+            ]
+        );
+        assert_eq!(game.turn(), Some(B));
+    }
+
+    // Requirement: Turns alternate
+
+    #[test]
+    fn equal_sides() {
+        // A: 0, 1. B: 2, 3.
+        let mut game = start(rounds(5), &units(2, 2, 1), A);
+        // Round 1's first turn started when the match was set up.
+        let mut events = vec![Event::TurnStarted { player: A }];
+        for (player, unit) in [(A, 0), (B, 2), (A, 1), (B, 3)] {
+            events.extend(ok(&mut game, step(player, unit)));
+        }
+        let log = turn_log(&events);
+        assert_eq!(log[..4], [(A, "act"), (B, "act"), (A, "act"), (B, "act")]);
+        let activated: Vec<_> = events
+            .iter()
+            .filter(|e| matches!(e, Event::UnitActivated { .. }))
+            .collect();
+        assert_eq!(activated.len(), 4);
+    }
+
+    // Requirement: Orders out of turn are rejected
+
+    // Scenario: Player B orders on player A's turn
+    #[test]
+    fn player_b_orders_on_player_as_turn() {
+        let mut game = start(rounds(5), &units(1, 1, 1), A);
+        assert_eq!(rejected(&mut game, pass(B)), OrderError::NotYourTurn(B));
+        assert_eq!(game.turn(), Some(A));
+    }
+
+    // Requirement: Passing keeps units eligible
+
+    #[test]
+    fn pass_then_activate_later() {
+        // A: X=0, Y=1. B: 2, 3.
+        let mut game = start(rounds(5), &units(2, 2, 1), A);
+        ok(&mut game, pass(A));
+        ok(&mut game, step(B, 2));
+        assert_eq!(game.turn(), Some(A));
+        assert_eq!(game.eligible_units(A), ids(&[0, 1]));
+    }
+
+    // Requirement: Automatic pass
+
+    #[test]
+    fn uneven_sides() {
+        // A: 0, 1, 2. B: 3 to 7.
+        let mut game = start(rounds(5), &units(3, 5, 1), A);
+        // Round 1's first turn started when the match was set up.
+        let mut events = vec![Event::TurnStarted { player: A }];
+        while game.round() == 1 {
+            let player = game.turn().unwrap();
+            let unit = game.eligible_units(player)[0];
+            events.extend(ok(&mut game, step(player, unit.0)));
+        }
+        let log = turn_log(&events);
+        assert_eq!(
+            log[..12],
+            [
+                (A, "act"),
+                (B, "act"),
+                (A, "act"),
+                (B, "act"),
+                (A, "act"),
+                (B, "act"),
+                (A, "auto"),
+                (B, "act"),
+                (A, "auto"),
+                (B, "act"),
+                (A, "auto"),
+                (B, "auto"),
+            ]
+        );
+        let ended = events
+            .iter()
+            .position(|e| *e == Event::RoundEnded { round: 1 })
+            .unwrap();
+        assert_eq!(
+            events[ended - 1],
+            Event::Passed {
+                player: B,
+                automatic: true
+            }
+        );
+    }
+
+    // Requirement: Two passes in a row end the round
+
+    #[test]
+    fn both_players_pass_at_once() {
+        let mut game = start(rounds(5), &units(2, 2, 1), A);
+        ok(&mut game, pass(A));
+        let events = ok(&mut game, pass(B));
+        assert_eq!(
+            events[..2],
+            [
+                Event::Passed {
+                    player: B,
+                    automatic: false
+                },
+                Event::RoundEnded { round: 1 },
+            ]
+        );
+        assert_eq!(game.round(), 2);
+        assert!(game.units().iter().all(|u| !u.activated_this_round()));
+    }
+
+    #[test]
+    fn pass_after_an_activation_does_not_end_the_round() {
+        // A: 0. B: 1, 2.
+        let mut game = start(rounds(5), &units(1, 2, 1), A);
+        ok(&mut game, pass(A));
+        ok(&mut game, step(B, 1));
+        let events = ok(&mut game, pass(A));
+        assert!(!events.contains(&Event::RoundEnded { round: 1 }));
+        assert_eq!((game.round(), game.turn()), (1, Some(B)));
+    }
+
+    #[test]
+    fn last_unit_activates() {
+        // A: 0. B: 1, 2.
+        let mut game = start(rounds(5), &units(1, 2, 1), A);
+        ok(&mut game, step(A, 0));
+        let events = ok(&mut game, step(B, 1));
+        assert_eq!(turn_log(&events), [(A, "auto")]);
+        assert_eq!(game.turn(), Some(B));
+        let events = ok(&mut game, step(B, 2));
+        assert_eq!(
+            events[2..8],
+            [
+                Event::ActivationEnded { unit: UnitId(2) },
+                Event::TurnStarted { player: A },
+                Event::Passed {
+                    player: A,
+                    automatic: true
+                },
+                Event::TurnStarted { player: B },
+                Event::Passed {
+                    player: B,
+                    automatic: true
+                },
+                Event::RoundEnded { round: 1 },
+            ]
+        );
+    }
+
+    /// The current player passes until the round changes or the match ends.
+    fn pass_round(game: &mut Match) -> Vec<Event> {
+        let round = game.round();
+        let mut events = Vec::new();
+        while let Some(player) = game.turn() {
+            if game.round() != round {
+                break;
+            }
+            events.extend(ok(game, pass(player)));
+        }
+        events
+    }
+
+    /// Passes every round until the match ends.
+    fn pass_to_the_end(game: &mut Match) -> Vec<Event> {
+        let mut events = Vec::new();
+        while game.turn().is_some() {
+            events.extend(pass_round(game));
+        }
+        events
+    }
+
+    fn rounds_started(events: &[Event]) -> Vec<(u32, Player)> {
+        events
+            .iter()
+            .filter_map(|e| match *e {
+                Event::RoundStarted {
+                    round,
+                    first_player,
+                } => Some((round, first_player)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    // Requirement: First player alternates each round
+
+    #[test]
+    fn five_round_alternation() {
+        let mut game = start(rounds(5), &units(1, 1, 0), A);
+        assert_eq!(game.first_player(), A);
+        let events = pass_to_the_end(&mut game);
+        assert_eq!(rounds_started(&events), [(2, B), (3, A), (4, B), (5, A)]);
+    }
+
+    #[test]
+    fn alternation_ignores_how_the_round_ended() {
+        let mut game = start(rounds(5), &units(1, 1, 1), A);
+        ok(&mut game, step(A, 0));
+        ok(&mut game, step(B, 1));
+        assert_eq!((game.round(), game.first_player()), (2, B));
+        ok(&mut game, pass(B));
+        let events = ok(&mut game, pass(A));
+        assert_eq!(rounds_started(&events), [(3, A)]);
+        assert_eq!(game.turn(), Some(A));
+    }
+
+    // Requirement: Round end is reported
+
+    #[test]
+    fn report_between_rounds() {
+        let mut game = start(rounds(5), &units(1, 1, 1), A);
+        pass_round(&mut game);
+        let events = pass_round(&mut game);
+        assert!(events.windows(2).any(|pair| pair
+            == [
+                Event::RoundEnded { round: 2 },
+                Event::RoundStarted {
+                    round: 3,
+                    first_player: A
+                }
+            ]));
+    }
+
+    #[test]
+    fn report_before_the_match_ends() {
+        let mut game = start(rounds(5), &units(1, 1, 1), A);
+        let events = pass_to_the_end(&mut game);
+        assert_eq!(
+            events[events.len() - 2..],
+            [
+                Event::RoundEnded { round: 5 },
+                Event::MatchEnded {
+                    result: MatchResult { winner: None }
+                },
+            ]
+        );
+    }
+
+    // Requirement: Fixed number of rounds
+
+    #[test]
+    fn last_round_ends_the_match() {
+        let mut game = start(rounds(5), &units(2, 2, 1), A);
+        let events = pass_to_the_end(&mut game);
+        assert_eq!(game.round(), 5);
+        assert_eq!(game.turn(), None);
+        assert!(game.result().is_some());
+        assert!(!rounds_started(&events).iter().any(|&(r, _)| r == 6));
+    }
+
+    #[test]
+    fn one_round_match() {
+        let mut game = start(rounds(1), &units(1, 1, 1), A);
+        ok(&mut game, pass(A));
+        let events = ok(&mut game, pass(B));
+        assert_eq!(
+            events[1..],
+            [
+                Event::RoundEnded { round: 1 },
+                Event::MatchEnded {
+                    result: MatchResult { winner: None }
+                },
+            ]
+        );
+        assert_eq!(game.round(), 1);
+    }
+
+    // Requirement: Match end without a winner
+
+    #[test]
+    fn both_sides_survive() {
+        let mut game = start(rounds(5), &units(2, 2, 1), A);
+        // Every unit activates every round; nobody is destroyed.
+        while let Some(player) = game.turn() {
+            let unit = game.eligible_units(player)[0];
+            ok(&mut game, step(player, unit.0));
+        }
+        assert_eq!(game.round(), 5);
+        assert_eq!(game.result(), Some(MatchResult { winner: None }));
+        assert!(game.units().iter().all(|u| !u.destroyed()));
+    }
+
+    // Requirement: A side with no units left loses
+
+    #[test]
+    fn last_unit_destroyed_mid_round() {
+        // A: X=0 can destroy. B: 1 and 2 cannot act.
+        let setup = [
+            UnitSetup::with_test_actions(A, 3, true),
+            UnitSetup::with_test_actions(B, 0, false),
+            UnitSetup::with_test_actions(B, 0, false),
+        ];
+        let mut game = start(rounds(5), &setup, A);
+        ok(&mut game, act(A, 0, destroy(2)));
+        ok(&mut game, end(A));
+        pass_round(&mut game);
+        pass_round(&mut game);
+        assert_eq!((game.round(), game.turn()), (3, Some(A)));
+        let events = ok(&mut game, act(A, 0, destroy(1)));
+        assert!(!events.contains(&Event::RoundEnded { round: 3 }));
+        assert_eq!(
+            events[events.len() - 3..],
+            [
+                Event::UnitDestroyed { unit: UnitId(1) },
+                Event::ActivationEnded { unit: UnitId(0) },
+                Event::MatchEnded {
+                    result: MatchResult { winner: Some(A) }
+                },
+            ]
+        );
+        assert_eq!(game.result(), Some(MatchResult { winner: Some(A) }));
+        assert_eq!(game.turn(), None);
+    }
+
+    #[test]
+    fn both_sides_wiped_out_together() {
+        let mut game = start(rounds(5), &units(1, 1, 1), A);
+        let blast = Action::Test(TestAction::DestroyWithSelf(UnitId(1)));
+        let events = ok(&mut game, act(A, 0, blast));
+        assert!(events.contains(&Event::UnitDestroyed { unit: UnitId(0) }));
+        assert!(events.contains(&Event::UnitDestroyed { unit: UnitId(1) }));
+        assert_eq!(
+            events.last(),
+            Some(&Event::MatchEnded {
+                result: MatchResult { winner: None }
+            })
+        );
+        assert_eq!(game.result(), Some(MatchResult { winner: None }));
+    }
+
+    // Requirement: No orders after the match ends
+
+    #[test]
+    fn pass_after_the_end() {
+        let mut game = start(rounds(1), &units(1, 1, 1), A);
+        pass_to_the_end(&mut game);
+        let result = game.result();
+        assert!(result.is_some());
+        for player in [A, B] {
+            assert_eq!(rejected(&mut game, pass(player)), OrderError::MatchOver);
+        }
+        assert_eq!(game.result(), result);
+    }
+}
