@@ -1,0 +1,165 @@
+# army-data Specification
+
+## Purpose
+
+Describes how a faction file defines a faction's weapons and its army of units and models, how a file is checked when it is loaded, and how a match is set up from two loaded armies, so later rules can act on units with real stats.
+
+## Requirements
+
+### Requirement: A faction file describes one army
+Loading a faction file SHALL produce the faction's name and one army whose units and models appear in the order the file lists them.
+
+#### Scenario: Two-unit army in file order
+- **GIVEN** a faction file named "Test Faction A" listing the unit "Line Squad" (5 models) and then the unit "Command Team" (3 models)
+- **WHEN** the file is loaded
+- **THEN** the army has 2 units, "Line Squad" first with 5 models and "Command Team" second with 3 models
+
+### Requirement: Each model keeps its own stat line
+A unit SHALL keep each model's own Resilience, Armor, Ward, Health and weapons, even when they differ from the other models in the unit. Why: mixed units (a leader with troops) are part of the game from the start.
+
+#### Scenario: Leader with a Ward among troops without one
+- **GIVEN** a unit with 1 model of Resilience 4, Armor 3+, Ward 5+, Health 3 and the weapons "Pistol" and "Blade", followed by 2 models of Resilience 4, Armor 4+, no Ward, Health 1 and the weapon "Rifle"
+- **WHEN** the file is loaded
+- **THEN** the first model has Ward 5+, Health 3 and two weapons, and the other two have no Ward, Health 1 and only "Rifle"
+
+### Requirement: Model counts
+A model entry SHALL add as many identical models as its count, or one model when it gives no count. Why: ten identical models should be one entry, so a balance change is one edit.
+
+#### Scenario: Ten identical models
+- **WHEN** a unit has one model entry with a count of 10
+- **THEN** the loaded unit has 10 models with the same stat line and weapons
+
+#### Scenario: Entry without a count
+- **WHEN** a unit has one model entry with no count
+- **THEN** the loaded unit has 1 model
+
+### Requirement: Weapons are defined once and referred to by name
+Every weapon a model carries SHALL be one the same faction file defines by name, or the file is rejected. Why: a weapon's stats live in one place, so rebalancing it changes every model that carries it.
+
+#### Scenario: Shared weapon
+- **GIVEN** a faction file that defines "Rifle" with Attacks 2, and two units whose models carry "Rifle"
+- **WHEN** the file is loaded
+- **THEN** every model in both units has a "Rifle" with Attacks 2
+
+#### Scenario: Misspelled weapon name
+- **WHEN** a model in "Line Squad" carries "Rilfe" and the file defines no weapon by that name
+- **THEN** the file is rejected with a problem naming "Line Squad", that model entry and "Rilfe"
+
+### Requirement: Weapon names are unique
+A faction file SHALL be rejected if it defines two weapons with the same name.
+
+#### Scenario: Weapon defined twice
+- **WHEN** a faction file defines "Rifle" twice, once with Power 4 and once with Power 5
+- **THEN** the file is rejected with a problem naming "Rifle"
+
+### Requirement: Values must be in range
+A faction file SHALL be rejected if any value is out of range: Accuracy, Armor or Ward outside 2+ to 6+; Attacks, Power, Resilience, Damage, Health or a model count below 1; Penetration below 0; or any of them not a whole number. Why: these are the ranges attack resolution accepts, so a loaded army can never cause a rejected attack.
+
+#### Scenario: Accuracy of 1+
+- **WHEN** a weapon has Accuracy 1+
+- **THEN** the file is rejected with a problem naming that weapon and Accuracy
+
+#### Scenario: Ward of 7+
+- **WHEN** a model has Ward 7+
+- **THEN** the file is rejected with a problem naming that model entry and Ward
+
+#### Scenario: Model with 0 Health
+- **WHEN** a model has Health 0
+- **THEN** the file is rejected with a problem naming that model entry and Health
+
+#### Scenario: Count of 0
+- **WHEN** a model entry has a count of 0
+- **THEN** the file is rejected with a problem naming that model entry and its count
+
+#### Scenario: Negative Penetration
+- **WHEN** a weapon has Penetration -1
+- **THEN** the file is rejected with a problem naming that weapon and Penetration
+
+#### Scenario: Fractional Power
+- **WHEN** a weapon has Power 4.5
+- **THEN** the file is rejected with a problem naming that weapon and Power
+
+#### Scenario: Range limits are accepted
+- **WHEN** one weapon has Accuracy 2+ and Penetration 0, another has Accuracy 6+, and a model has Armor 6+, Ward 2+ and Health 1
+- **THEN** the file loads with those values unchanged
+
+### Requirement: Required values must be present
+A faction file SHALL be rejected if it leaves out a required value: the faction's name; a unit's name; a model's Resilience, Armor or Health; or a weapon's Attacks, Accuracy, Power, Penetration or Damage. Why: a silent default (for example Penetration 0) would hide a typo and quietly change the balance.
+
+#### Scenario: Weapon without Penetration
+- **WHEN** a weapon gives every value except Penetration
+- **THEN** the file is rejected with a problem naming that weapon and Penetration
+
+#### Scenario: Model without Armor
+- **WHEN** a model entry gives no Armor
+- **THEN** the file is rejected with a problem naming that model entry and Armor
+
+### Requirement: Ward and weapons are optional
+A model SHALL load with no Ward or with no weapons when its entry gives none. Why: not every model has a Ward, and some later models (such as a banner bearer) will carry no weapon.
+
+#### Scenario: Model without a Ward
+- **WHEN** a model entry gives no Ward
+- **THEN** the model loads with no Ward
+
+#### Scenario: Model without weapons
+- **WHEN** a model entry carries no weapons
+- **THEN** the model loads with no weapons
+
+### Requirement: Unknown fields are rejected
+A faction file SHALL be rejected if it contains a field the format does not define. Why: a misspelled stat would otherwise be ignored and the model would load without it.
+
+#### Scenario: Misspelled stat name
+- **WHEN** a model entry gives "armour" instead of "armor"
+- **THEN** the file is rejected with a problem naming that model entry and "armour"
+
+### Requirement: Armies and units cannot be empty
+A faction file SHALL be rejected if its army has no units or any unit has no models.
+
+#### Scenario: Army with no units
+- **WHEN** a faction file lists no units
+- **THEN** the file is rejected with a problem naming the army
+
+#### Scenario: Unit with no models
+- **WHEN** the unit "Line Squad" lists no model entries
+- **THEN** the file is rejected with a problem naming "Line Squad"
+
+### Requirement: Every problem is reported with its location
+A rejected faction file that is well-formed SHALL report every problem it contains, each naming the file and the unit, model entry, weapon or field where it is. Why: whoever edits the data fixes everything in one pass instead of one problem per attempt.
+
+#### Scenario: Two problems in one file
+- **WHEN** a faction file has a weapon with Accuracy 7+ and, in another unit, a model entry with Health 0
+- **THEN** the file is rejected with two problems, one naming the weapon and Accuracy and one naming the unit, the model entry and Health
+
+### Requirement: Malformed files
+A faction file that is not well-formed (for example an unclosed quote or bracket) SHALL be rejected with one problem naming the file and the line where it stops being readable. Why: past that point the rest of the file can't be read, so no further problems can be found.
+
+#### Scenario: Unclosed quote
+- **WHEN** line 7 of a faction file opens a quoted name and never closes it
+- **THEN** the file is rejected with one problem naming the file and line 7
+
+### Requirement: A rejected file loads nothing
+A faction file with any problem SHALL produce no army, not even its valid units.
+
+#### Scenario: One bad unit among good ones
+- **WHEN** a faction file has 3 units and only the third has a problem
+- **THEN** loading returns only the problem and no units
+
+### Requirement: A match is set up from two faction files
+A match SHALL be set up with player A's army from one faction file and player B's army from another, and the same faction file may supply both. Why: mirror matches are fair and are the simplest way to test balance.
+
+#### Scenario: Two different factions
+- **GIVEN** faction file "Test Faction A" with 2 units and faction file "Test Faction B" with 3 units
+- **WHEN** a match is set up with A from the first and B from the second
+- **THEN** player A owns 2 units and player B owns 3, in each file's order
+
+#### Scenario: Mirror match
+- **WHEN** a match is set up with both players using "Test Faction A"
+- **THEN** player A owns 2 units and player B owns 2 units with the same stat lines, and all 4 units have different unit ids
+
+### Requirement: Models start at full Health
+Every model SHALL start a match at the full Health its stat line gives.
+
+#### Scenario: Leader and troops at start
+- **GIVEN** a unit with a leader of Health 3 and 2 troops of Health 1
+- **WHEN** a match is set up with that unit
+- **THEN** the leader has 3 Health and each trooper has 1 Health
