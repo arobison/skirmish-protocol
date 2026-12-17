@@ -1,0 +1,430 @@
+//! Scenario tests for the `army-data` capability: loading faction files.
+
+use content::{Problem, parse_faction};
+use rules::army::Army;
+use rules::dice::SeededDice;
+use rules::turn::{Match, MatchSettings, Player};
+
+const FACTION_A: &str = include_str!("fixtures/test-faction-a.toml");
+const FACTION_B: &str = include_str!("fixtures/test-faction-b.toml");
+
+fn load(name: &str, text: &str) -> Army {
+    parse_faction(name, text).unwrap_or_else(|problems| {
+        let list: Vec<String> = problems.iter().map(ToString::to_string).collect();
+        panic!("{name} should load, got:\n{}", list.join("\n"))
+    })
+}
+
+fn rejected(text: &str) -> Vec<Problem> {
+    parse_faction("test.toml", text).expect_err("the file should be rejected")
+}
+
+/// Asserts there is exactly one problem and that it mentions every one of
+/// `parts`, and returns its text.
+fn one_problem(text: &str, parts: &[&str]) -> String {
+    let problems = rejected(text);
+    assert_eq!(problems.len(), 1, "expected one problem, got {problems:?}");
+    let shown = problems[0].to_string();
+    assert!(
+        shown.starts_with("test.toml: "),
+        "{shown} does not name the file"
+    );
+    for part in parts {
+        assert!(shown.contains(part), "{shown:?} does not mention {part:?}");
+    }
+    shown
+}
+
+/// A small valid file to break in tests: one weapon "Rifle" and the unit
+/// "Line Squad" with one model entry of 5 models.
+const SMALL: &str = r#"
+name = "Small"
+
+[weapons.Rifle]
+attacks = 2
+accuracy = 4
+power = 4
+penetration = 0
+damage = 1
+
+[[units]]
+name = "Line Squad"
+
+  [[units.models]]
+  count = 5
+  resilience = 4
+  armor = 4
+  health = 1
+  weapons = ["Rifle"]
+"#;
+
+/// `SMALL` with `from` replaced by `to`, which must occur exactly once.
+fn small_with(from: &str, to: &str) -> String {
+    assert_eq!(SMALL.matches(from).count(), 1, "{from:?} must occur once");
+    SMALL.replace(from, to)
+}
+
+// --- A faction file describes one army ---
+
+#[test]
+fn two_unit_army_in_file_order() {
+    let army = load("test-faction-a.toml", FACTION_A);
+    assert_eq!(army.faction(), "Test Faction A");
+    let units: Vec<(&str, usize)> = army
+        .units()
+        .iter()
+        .map(|u| (u.name(), u.models().len()))
+        .collect();
+    assert_eq!(units, [("Line Squad", 5), ("Command Team", 3)]);
+}
+
+// --- Each model keeps its own stat line ---
+
+#[test]
+fn leader_with_a_ward_among_troops_without_one() {
+    let army = load("test-faction-a.toml", FACTION_A);
+    let models = army.units()[1].models();
+    assert_eq!(models.len(), 3);
+    let leader = &models[0];
+    assert_eq!(leader.resilience(), 4);
+    assert_eq!(leader.armor(), 3);
+    assert_eq!(leader.ward(), Some(5));
+    assert_eq!(leader.health(), 3);
+    let names: Vec<&str> = leader.weapons().iter().map(|w| w.name()).collect();
+    assert_eq!(names, ["Pistol", "Blade"]);
+    for trooper in &models[1..] {
+        assert_eq!(trooper.resilience(), 4);
+        assert_eq!(trooper.armor(), 4);
+        assert_eq!(trooper.ward(), None);
+        assert_eq!(trooper.health(), 1);
+        let names: Vec<&str> = trooper.weapons().iter().map(|w| w.name()).collect();
+        assert_eq!(names, ["Rifle"]);
+    }
+}
+
+// --- Model counts ---
+
+#[test]
+fn ten_identical_models() {
+    let army = load("test-faction-b.toml", FACTION_B);
+    let swarm = &army.units()[1];
+    assert_eq!(swarm.name(), "Swarm");
+    assert_eq!(swarm.models().len(), 10);
+    assert!(swarm.models().iter().all(|m| m == &swarm.models()[0]));
+    assert_eq!(swarm.models()[0].weapons()[0].name(), "Carbine");
+}
+
+#[test]
+fn entry_without_a_count() {
+    let army = load("small.toml", &small_with("  count = 5\n", ""));
+    assert_eq!(army.units()[0].models().len(), 1);
+}
+
+// --- Weapons are defined once and referred to by name ---
+
+#[test]
+fn shared_weapon() {
+    let army = load("test-faction-a.toml", FACTION_A);
+    let mut rifles = 0;
+    for unit in army.units() {
+        for model in unit.models() {
+            for weapon in model.weapons().iter().filter(|w| w.name() == "Rifle") {
+                assert_eq!(weapon.attacks(), 2);
+                rifles += 1;
+            }
+        }
+    }
+    // 5 in "Line Squad" and 2 in "Command Team".
+    assert_eq!(rifles, 7);
+}
+
+#[test]
+fn misspelled_weapon_name() {
+    one_problem(
+        &small_with(r#"weapons = ["Rifle"]"#, r#"weapons = ["Rilfe"]"#),
+        &[r#"unit "Line Squad""#, "model entry 1", r#""Rilfe""#],
+    );
+}
+
+// --- Weapon names are unique ---
+
+#[test]
+fn weapon_defined_twice() {
+    let text = small_with(
+        "\n[[units]]",
+        "\n[weapons.Rifle]\nattacks = 2\naccuracy = 4\npower = 5\npenetration = 0\ndamage = 1\n\n[[units]]",
+    );
+    one_problem(&text, &["Rifle"]);
+}
+
+// --- Values must be in range ---
+
+#[test]
+fn accuracy_of_1_plus() {
+    one_problem(
+        &small_with("accuracy = 4", "accuracy = 1"),
+        &[r#"weapon "Rifle""#, "Accuracy"],
+    );
+}
+
+#[test]
+fn ward_of_7_plus() {
+    one_problem(
+        &small_with("  armor = 4\n", "  armor = 4\n  ward = 7\n"),
+        &["model entry 1", "Ward"],
+    );
+}
+
+#[test]
+fn model_with_0_health() {
+    let shown = one_problem(
+        &small_with("health = 1", "health = 0"),
+        &["model entry 1", "Health"],
+    );
+    assert_eq!(
+        shown,
+        r#"test.toml: unit "Line Squad", model entry 1: Health 0 is below 1"#
+    );
+}
+
+#[test]
+fn count_of_0() {
+    one_problem(
+        &small_with("count = 5", "count = 0"),
+        &["model entry 1", "count"],
+    );
+}
+
+#[test]
+fn negative_penetration() {
+    one_problem(
+        &small_with("penetration = 0", "penetration = -1"),
+        &[r#"weapon "Rifle""#, "Penetration"],
+    );
+}
+
+#[test]
+fn fractional_power() {
+    one_problem(
+        &small_with("power = 4", "power = 4.5"),
+        &[r#"weapon "Rifle""#, "Power", "whole number"],
+    );
+}
+
+// Scenario: Range limits are accepted
+#[test]
+fn range_limits_load_unchanged() {
+    let text = r#"
+name = "Limits"
+
+[weapons.Sharp]
+attacks = 1
+accuracy = 2
+power = 1
+penetration = 0
+damage = 1
+
+[weapons.Blunt]
+attacks = 1
+accuracy = 6
+power = 1
+penetration = 0
+damage = 1
+
+[[units]]
+name = "Edge"
+
+  [[units.models]]
+  resilience = 1
+  armor = 6
+  ward = 2
+  health = 1
+  weapons = ["Sharp", "Blunt"]
+"#;
+    let army = load("limits.toml", text);
+    let model = &army.units()[0].models()[0];
+    assert_eq!(
+        (model.armor(), model.ward(), model.health()),
+        (6, Some(2), 1)
+    );
+    let weapons = model.weapons();
+    assert_eq!((weapons[0].accuracy(), weapons[0].penetration()), (2, 0));
+    assert_eq!(weapons[1].accuracy(), 6);
+}
+
+#[test]
+fn numbers_too_large_for_the_rules_are_rejected() {
+    one_problem(
+        &small_with("attacks = 2", "attacks = 99999999999"),
+        &[r#"weapon "Rifle""#, "Attacks"],
+    );
+}
+
+// --- Required values must be present ---
+
+#[test]
+fn weapon_without_penetration() {
+    one_problem(
+        &small_with("penetration = 0\n", ""),
+        &[r#"weapon "Rifle""#, "Penetration", "missing"],
+    );
+}
+
+#[test]
+fn model_without_armor() {
+    one_problem(
+        &small_with("  armor = 4\n", ""),
+        &["model entry 1", "Armor", "missing"],
+    );
+}
+
+#[test]
+fn missing_names_are_rejected() {
+    one_problem(&small_with("name = \"Small\"\n", ""), &["faction's name"]);
+    one_problem(
+        &small_with("name = \"Line Squad\"\n", ""),
+        &["unit 1", "unit's name"],
+    );
+}
+
+// --- Ward and weapons are optional ---
+
+#[test]
+fn model_without_a_ward() {
+    let army = load("small.toml", SMALL);
+    assert_eq!(army.units()[0].models()[0].ward(), None);
+}
+
+#[test]
+fn model_without_weapons() {
+    let army = load("small.toml", &small_with("  weapons = [\"Rifle\"]\n", ""));
+    assert!(army.units()[0].models()[0].weapons().is_empty());
+    let army = load("test-faction-b.toml", FACTION_B);
+    assert!(army.units()[2].models()[1].weapons().is_empty());
+}
+
+// --- Unknown fields are rejected ---
+
+#[test]
+fn misspelled_stat_name() {
+    let problems = rejected(&small_with("  armor = 4\n", "  armour = 4\n"));
+    let shown: Vec<String> = problems.iter().map(ToString::to_string).collect();
+    assert!(
+        shown
+            .iter()
+            .any(|p| p.contains("model entry 1") && p.contains(r#""armour""#)),
+        "{shown:?}"
+    );
+}
+
+#[test]
+fn unknown_fields_at_every_level() {
+    let text = small_with("name = \"Small\"", "name = \"Small\"\ncolour = \"red\"")
+        .replace("damage = 1", "damage = 1\nrange = 24")
+        .replace(
+            "name = \"Line Squad\"",
+            "name = \"Line Squad\"\nleader = true",
+        );
+    let shown: Vec<String> = rejected(&text).iter().map(ToString::to_string).collect();
+    assert_eq!(
+        shown,
+        [
+            r#"test.toml: unknown field "colour""#,
+            r#"test.toml: weapon "Rifle": unknown field "range""#,
+            r#"test.toml: unit "Line Squad": unknown field "leader""#,
+        ]
+    );
+}
+
+// --- Armies and units cannot be empty ---
+
+#[test]
+fn army_with_no_units() {
+    let text = SMALL.split("[[units]]").next().unwrap();
+    one_problem(text, &["army", "no units"]);
+    let empty_list = text.replace("name = \"Small\"\n", "name = \"Small\"\nunits = []\n");
+    one_problem(&empty_list, &["army", "no units"]);
+}
+
+#[test]
+fn unit_with_no_models() {
+    let text = SMALL.split("  [[units.models]]").next().unwrap();
+    one_problem(text, &[r#"unit "Line Squad""#, "no models"]);
+}
+
+// --- Every problem is reported with its location ---
+
+#[test]
+fn two_problems_in_one_file() {
+    let text = format!(
+        "{}\n[[units]]\nname = \"Guards\"\n\n  [[units.models]]\n  resilience = 4\n  armor = 4\n  health = 0\n",
+        small_with("accuracy = 4", "accuracy = 7")
+    );
+    let shown: Vec<String> = rejected(&text).iter().map(ToString::to_string).collect();
+    assert_eq!(
+        shown,
+        [
+            r#"test.toml: weapon "Rifle": Accuracy 7+ is outside 2+ to 6+"#,
+            r#"test.toml: unit "Guards", model entry 1: Health 0 is below 1"#,
+        ]
+    );
+}
+
+// --- Malformed files ---
+
+#[test]
+fn unclosed_quote() {
+    let text = "# A broken file\nname = \"Broken\"\n[weapons.Rifle]\nattacks = 2\n\n[[units]]\nname = \"Line Squad\n\n  [[units.models]]\n  resilience = 4\n";
+    assert_eq!(text.lines().nth(7 - 1), Some("name = \"Line Squad"));
+    let shown = one_problem(text, &["line 7"]);
+    assert!(!shown.contains("line 8"), "{shown}");
+}
+
+#[test]
+fn malformed_file_with_other_problems_reports_only_the_line() {
+    // Health 0 is never reached: the file can't be read past line 3.
+    let text = "name = \"Broken\"\nhealth = 0\n[[units]\n";
+    one_problem(text, &["line 3"]);
+}
+
+// --- A rejected file loads nothing ---
+
+#[test]
+fn one_bad_unit_among_good_ones() {
+    let text = format!(
+        "{FACTION_A}\n[[units]]\nname = \"Third\"\n\n  [[units.models]]\n  resilience = 0\n  armor = 4\n  health = 1\n"
+    );
+    let problems = rejected(&text);
+    assert_eq!(problems.len(), 1);
+    assert_eq!(
+        problems[0].to_string(),
+        r#"test.toml: unit "Third", model entry 1: Resilience 0 is below 1"#
+    );
+}
+
+// --- A match from two faction files ---
+
+#[test]
+fn match_from_two_faction_files() {
+    let a = load("test-faction-a.toml", FACTION_A);
+    let b = load("test-faction-b.toml", FACTION_B);
+    let (game, _) =
+        Match::from_armies(MatchSettings::default(), &a, &b, &mut SeededDice::new(7)).unwrap();
+    let roster: Vec<(Player, &str)> = game.units().iter().map(|u| (u.owner(), u.name())).collect();
+    assert_eq!(
+        roster,
+        [
+            (Player::A, "Line Squad"),
+            (Player::A, "Command Team"),
+            (Player::B, "Scouts"),
+            (Player::B, "Swarm"),
+            (Player::B, "Gun Crew"),
+        ]
+    );
+    let health: Vec<i32> = game.units()[1]
+        .models()
+        .iter()
+        .map(|m| m.health())
+        .collect();
+    assert_eq!(health, [3, 1, 1]);
+}
