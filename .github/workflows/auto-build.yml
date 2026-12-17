@@ -1,6 +1,6 @@
 # Auto-build: when a spec PR merges to main, Claude Code builds the change.
 #
-# Flow (see ADR 0009, ADR 0012 and AGENTS.md "Auto-build"):
+# Flow (see ADR 0009, ADR 0012, ADR 0015 and AGENTS.md "Auto-build"):
 #   1. `detect` runs on every push to main that touches openspec/changes/.
 #      It finds the merged PR for the pushed commit and dispatches `build`
 #      for each change folder that PR added, but only if the PR is labeled
@@ -11,6 +11,9 @@
 #   3. On a judgment call the spec doesn't settle, `build` stops, asks on the
 #      code PR and labels it `needs-decision`. An @claude reply from the
 #      owner resumes it (auto-build-resume.yml).
+#   4. After a clean archive, the OpenSpec lifecycle action in
+#      openspec/config.yaml turns on GitHub auto-merge for the code PR, so
+#      it merges once main's required checks pass (ADR 0015).
 #
 # Why two jobs: claude-code-action does not accept `push` events, and a
 # workflow_dispatch run always uses the workflow file on main, so an open PR
@@ -169,8 +172,8 @@ jobs:
             --max-turns ${{ env.MAX_TURNS }}
             --max-budget-usd ${{ env.MAX_BUDGET_USD }}
             --permission-mode acceptEdits
-            --allowedTools "Read,Edit,Write,Glob,Grep,TodoWrite,Skill,Bash(cargo:*),Bash(openspec:*),Bash(scripts/fitness/rules-crate-purity.sh),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git checkout -b:*),Bash(git add:*),Bash(git commit:*),Bash(git mv:*),Bash(git rm:*),Bash(git push -u origin auto-build/*),Bash(git push origin auto-build/*),Bash(gh pr view:*),Bash(gh pr comment:*),Bash(gh issue view:*),Bash(gh pr create:*),Bash(gh pr edit:*),Bash(gh pr ready:*),Bash(ls:*),Bash(mkdir:*)"
-            --disallowedTools "Bash(gh pr merge:*),Bash(gh api:*),Bash(git push --force:*),Bash(git push -f:*),WebFetch,WebSearch"
+            --allowedTools "Read,Edit,Write,Glob,Grep,TodoWrite,Skill,Bash(cargo:*),Bash(openspec:*),Bash(scripts/fitness/rules-crate-purity.sh),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git checkout -b:*),Bash(git add:*),Bash(git commit:*),Bash(git mv:*),Bash(git rm:*),Bash(git push -u origin auto-build/*),Bash(git push origin auto-build/*),Bash(gh pr view:*),Bash(gh pr comment:*),Bash(gh issue view:*),Bash(gh pr create:*),Bash(gh pr edit:*),Bash(gh pr ready:*),Bash(gh pr merge --auto --squash),Bash(ls:*),Bash(mkdir:*)"
+            --disallowedTools "Bash(gh pr merge --admin:*),Bash(gh pr merge * --admin*),Bash(gh api:*),Bash(git push --force:*),Bash(git push -f:*),WebFetch,WebSearch"
           prompt: |
             You are the build agent for this repository. The OpenSpec change
             `${{ inputs.change }}` was approved: its spec PR (#${{ inputs.spec_pr }},
@@ -238,13 +241,16 @@ jobs:
                commits and why, and the line
                "Built by the auto-build workflow: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}".
                If you archived and everything passed, run `gh pr ready`.
+            9. If you archived, handle the archive skill's lifecycle action
+               (`auto-merge-code-pr`, ADR 0015) now, as its instructions say.
 
             CI checks every code PR (ADR 0013): each scenario needs a test
             named after it as AGENTS.md says, and the PR must not edit what
             judges it. Read the "Process checks" and "Judge check" results
             with `gh pr view --json statusCheckRollup` before you finish.
 
-            Do not merge anything. Do not edit .github/, other changes'
+            Never merge directly. The only merge command you may run is
+            `gh pr merge --auto --squash`, from that lifecycle action. Do not edit .github/, other changes'
             folders, docs/decisions/ or AGENTS.md. Do not push to any branch
             except auto-build/${{ inputs.change }}.
 

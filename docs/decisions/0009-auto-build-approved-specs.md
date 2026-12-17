@@ -1,6 +1,6 @@
 # 0009. Build approved specs automatically with a GitHub Action
 
-- Status: Accepted
+- Status: Accepted; the "never merges" rule is superseded for clean runs by [ADR 0015](0015-auto-merge-clean-code-prs.md)
 - Date: 2026-12-16
 - Decided by: Austin
 - Enforced by: `.github/workflows/auto-build.yml`
@@ -14,7 +14,7 @@ ADR 0008 makes the spec PR merge the approval to build. Until now an agent sessi
 - A spec PR that should be built automatically carries the label `spec`. When the repository owner merges it to `main`, `.github/workflows/auto-build.yml` runs Claude Code (`anthropics/claude-code-action`) once for each change folder the PR added.
 - The run applies the change, runs the CI and fitness checks, verifies, and opens the code PR on branch `auto-build/<change>` with `Closes #N` taken from the spec PR's `Refs #N`.
 - It archives only when verify is clean, every task is ticked and it made no `spec:` commits. Otherwise the code PR stays a draft for the change owner.
-- The run never merges. A person reviews and merges the code PR as before.
+- The run never merges. A person reviews and merges the code PR as before. (Superseded for clean runs by ADR 0015.)
 - Guardrails: only merges by the owner trigger it, only the workflow file on `main` runs, the tool list is fixed (no `gh api`, no merge, no force push), and turns, spend and time are capped in the workflow.
 - Auth for this repo: the `CLAUDE_CODE_OAUTH_TOKEN` repo secret from `claude setup-token`, billed to the owner's Claude subscription.
 

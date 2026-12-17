@@ -35,3 +35,4 @@ If an ADR's rule can be checked by a machine, add a fitness check to CI and name
 | [0011](0011-orders-in-events-out.md) | Change match state only through validated orders | Accepted | Review, random-order property test |
 | [0012](0012-auto-build-stops-and-asks.md) | Auto-build stops and asks on judgment calls | Accepted | Auto-build prompts, review |
 | [0013](0013-review-guardrails-in-ci.md) | Enforce review guardrails in CI: tiers, spec size, scenario tests, judges, pre-review, stale alarm, metrics | Accepted | `process-checks.yml`, `judge-check.yml`, `process-report.yml` |
+| [0015](0015-auto-merge-clean-code-prs.md) | Auto-merge clean code PRs through an OpenSpec lifecycle action | Accepted | `openspec/config.yaml`, auto-build tool lists, required checks on `main` |
