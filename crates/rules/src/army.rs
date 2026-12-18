@@ -349,13 +349,22 @@ mod tests {
     }
 
     fn trooper() -> ModelProfile {
-        ModelProfile::new(4, 4, None, 1, Tenths(10), vec![rifle()]).unwrap()
+        ModelProfile::new(4, 4, None, 1, Tenths(10), Tenths(60), vec![rifle()]).unwrap()
     }
 
     fn leader() -> ModelProfile {
         let pistol = WeaponProfile::new("Pistol", 1, 3, 4, 0, 1).unwrap();
         let blade = WeaponProfile::new("Blade", 3, 3, 4, 1, 1).unwrap();
-        ModelProfile::new(4, 3, Some(5), 3, Tenths(12), vec![pistol, blade]).unwrap()
+        ModelProfile::new(
+            4,
+            3,
+            Some(5),
+            3,
+            Tenths(12),
+            Tenths(60),
+            vec![pistol, blade],
+        )
+        .unwrap()
     }
 
     fn squad(name: &str, troopers: usize) -> UnitProfile {
@@ -476,7 +485,8 @@ mod tests {
         assert_eq!(sharp.accuracy(), 2);
         assert_eq!(sharp.penetration(), 0);
         assert_eq!(blunt.accuracy(), 6);
-        let model = ModelProfile::new(1, 6, Some(2), 1, Tenths(10), vec![sharp, blunt]).unwrap();
+        let model = ModelProfile::new(1, 6, Some(2), 1, Tenths(10), Tenths(60), vec![sharp, blunt])
+            .unwrap();
         assert_eq!(model.armor(), 6);
         assert_eq!(model.ward(), Some(2));
         assert_eq!(model.health(), 1);
@@ -492,7 +502,9 @@ mod tests {
         assert_eq!(w(1, 4, 0, 0, 1), out_of_range(Stat::Power, 0));
         assert_eq!(w(1, 4, 4, -1, 1), out_of_range(Stat::Penetration, -1));
         assert_eq!(w(1, 4, 4, 0, 0), out_of_range(Stat::Damage, 0));
-        let m = |r, a, ward, h| ModelProfile::new(r, a, ward, h, Tenths(10), vec![]).unwrap_err();
+        let m = |r, a, ward, h| {
+            ModelProfile::new(r, a, ward, h, Tenths(10), Tenths(60), vec![]).unwrap_err()
+        };
         assert_eq!(m(0, 4, None, 1), out_of_range(Stat::Resilience, 0));
         assert_eq!(m(4, 1, None, 1), out_of_range(Stat::Armor, 1));
         assert_eq!(m(4, 7, None, 1), out_of_range(Stat::Armor, 7));
@@ -504,7 +516,7 @@ mod tests {
 
     #[test]
     fn bases_below_a_tenth_are_rejected() {
-        let model = |base| ModelProfile::new(4, 4, None, 1, Tenths(base), vec![]);
+        let model = |base| ModelProfile::new(4, 4, None, 1, Tenths(base), Tenths(60), vec![]);
         assert_eq!(model(1).unwrap().base(), Tenths(1));
         assert_eq!(model(35).unwrap().base(), Tenths(35));
         assert_eq!(model(0), Err(InvalidStat::BaseTooSmall(Tenths(0))));
@@ -512,6 +524,18 @@ mod tests {
         assert_eq!(
             InvalidStat::BaseTooSmall(Tenths(0)).to_string(),
             "base 0.0 m is below 0.1 m"
+        );
+    }
+
+    #[test]
+    fn moves_below_a_tenth_are_rejected() {
+        let model = |m| ModelProfile::new(4, 4, None, 1, Tenths(10), Tenths(m), vec![]);
+        assert_eq!(model(1).unwrap().move_distance(), Tenths(1));
+        assert_eq!(model(75).unwrap().move_distance(), Tenths(75));
+        assert_eq!(model(0), Err(InvalidStat::MoveTooSmall(Tenths(0))));
+        assert_eq!(
+            InvalidStat::MoveTooSmall(Tenths(0)).to_string(),
+            "Move 0.0 m is below 0.1 m"
         );
     }
 
