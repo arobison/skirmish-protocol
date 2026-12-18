@@ -1,0 +1,143 @@
+# The Ninth Bastion: starter faction (#67), the ELITE side. Placeholder name.
+#
+# Few, tough, well-armored models with accurate rifles that outrange the
+# Cinder Host. It wins by trading well from good positions, and loses if it
+# is swarmed: it has 5 units (fewer activations) and 17 models (fewer bodies
+# to hold objectives, where the most models win).
+#
+# First guess for a 40 to 60 minute match; playtests will tune every number.
+#
+# Kind and range: the file format can't hold them yet. Close combat (#13)
+# adds `kind` and shooting (#12) adds `range` and `heavy`. Each weapon's
+# planned values are in the comment beside it; those builds turn the comments
+# into keys.
+
+name = "Ninth Bastion"
+
+[weapons."Lance Rifle"]          # kind = "ranged", range = 24.0
+attacks = 2
+accuracy = 3
+power = 4
+penetration = 1
+damage = 1
+
+[weapons.Sidearm]                # kind = "ranged", range = 12.0
+attacks = 1
+accuracy = 3
+power = 4
+penetration = 0
+damage = 1
+
+[weapons."Breach Cannon"]        # kind = "ranged", range = 36.0, heavy = true
+attacks = 1
+accuracy = 4
+power = 9
+penetration = 3
+damage = 3
+
+[weapons."Arc Blade"]            # kind = "close"
+attacks = 3
+accuracy = 3
+power = 5
+penetration = 2
+damage = 1
+
+[weapons."Combat Knife"]         # kind = "close"
+attacks = 2
+accuracy = 3
+power = 4
+penetration = 0
+damage = 1
+
+[[units]]
+name = "Warden Command"
+
+  [[units.models]]               # the Warden: the army's leader
+  resilience = 4
+  armor = 2
+  ward = 4
+  health = 4
+  base = 1.2
+  move = 6.0
+  height = 2.2
+  weapons = ["Sidearm", "Arc Blade"]
+
+  [[units.models]]               # two retainers
+  count = 2
+  resilience = 4
+  armor = 3
+  health = 2
+  base = 1.0
+  move = 6.0
+  height = 2.0
+  weapons = ["Lance Rifle", "Combat Knife"]
+
+[[units]]
+name = "Bastion Line (1st)"
+
+  [[units.models]]               # sergeant
+  resilience = 4
+  armor = 3
+  health = 2
+  base = 1.0
+  move = 6.0
+  height = 2.0
+  weapons = ["Lance Rifle", "Arc Blade"]
+
+  [[units.models]]               # troopers
+  count = 4
+  resilience = 4
+  armor = 3
+  health = 2
+  base = 1.0
+  move = 6.0
+  height = 2.0
+  weapons = ["Lance Rifle", "Combat Knife"]
+
+[[units]]
+name = "Bastion Line (2nd)"
+
+  [[units.models]]               # sergeant
+  resilience = 4
+  armor = 3
+  health = 2
+  base = 1.0
+  move = 6.0
+  height = 2.0
+  weapons = ["Lance Rifle", "Arc Blade"]
+
+  [[units.models]]               # troopers
+  count = 4
+  resilience = 4
+  armor = 3
+  health = 2
+  base = 1.0
+  move = 6.0
+  height = 2.0
+  weapons = ["Lance Rifle", "Combat Knife"]
+
+[[units]]
+name = "Breacher Team"
+
+  [[units.models]]               # two gunners with heavy cannons; slow
+  count = 2
+  resilience = 5
+  armor = 3
+  health = 3
+  base = 1.2
+  move = 5.0
+  height = 2.2
+  weapons = ["Breach Cannon", "Combat Knife"]
+
+[[units]]
+name = "Outriders"
+
+  [[units.models]]               # fast skirmishers for flanks and objectives
+  count = 2
+  resilience = 4
+  armor = 4
+  health = 2
+  base = 1.2
+  move = 9.0
+  height = 2.0
+  weapons = ["Sidearm", "Arc Blade"]

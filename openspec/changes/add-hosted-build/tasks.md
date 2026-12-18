@@ -5,13 +5,13 @@
 - [ ] 1.1 Add `crates/server` to the workspace with `build_id`, `stamp_page` and `route`, and `worker` only for wasm32; verify with "Version of a deployed build", "Local build with no commit", "Unknown server path"
 - [ ] 1.2 Add the wasm32 fetch glue (`/api/version`, stamped page through `ASSETS`); verify `cargo build -p server --target wasm32-unknown-unknown` and clippy for that target
 
-## 2. Client shell
+## 2. Page build id
 
-- [ ] 2.1 Add `client/index.html` with the game's name and the `{{BUILD}}` marker; verify with "Page of a deployed build", "Page of a local build" and "Page and server agree" (tests read the real `client/index.html`)
+- [ ] 2.1 Add the `{{BUILD}}` marker to `web/index.html`; verify with "Page of a deployed build", "Page of a local build" and "Page and server agree" (Rust tests read the real `web/index.html`), and that the `web` tests still pass
 
 ## 3. Deploy
 
-- [ ] 3.1 Add `deploy/wrangler.toml`, `scripts/deploy/build.sh` and `scripts/deploy/deploy.sh`; verify `build.sh` produces `client/dist/index.html` and the Worker bundle locally, and `npx wrangler@4 deploy --dry-run` succeeds
+- [ ] 3.1 Add `deploy/wrangler.toml`, `scripts/deploy/build.sh` and `scripts/deploy/deploy.sh`; verify `build.sh` produces `web/dist/index.html` and the Worker bundle locally, and `npx wrangler@4 deploy --dry-run` succeeds
 - [ ] 3.2 Verify `cargo test --workspace`, clippy, the wasm32 builds of `rules` and `server` (CI's step for `server`, from PR #76, turns on when the crate exists) and `scripts/fitness/rules-crate-purity.sh` pass
 - [ ] 3.3 Document the URL, the owner's one-time setup (token, account id, `DEPLOY_ENABLED`) and redeploying an earlier commit in `deploy/README.md`
 

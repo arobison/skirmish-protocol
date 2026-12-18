@@ -12,7 +12,7 @@ Pillar served: 4 (fair online play). The server that decides outcomes and holds 
 - The page shows the game's name and the build it was made from (a short commit id), so a playtester can say which build they saw.
 - The match server answers a version request with the same build.
 - A commit whose build or checks fail never replaces the live build.
-- A first client shell in `client/`: a page with the game's name and its build. The battlefield view (#68) grows from it.
+- The browser client from `add-battlefield-view` (#68, `web/`, ADR 0025) is what gets deployed; this change adds the build id to its page.
 - New ADR 0024: hosting on Cloudflare Workers, one Durable Object per match from #15 on, WebSockets only, Workers Free plan only.
 
 Out of scope:
@@ -34,7 +34,8 @@ None.
 ## Impact
 
 - New `crates/server`: a Rust Worker (`worker` crate, wasm32 only) that serves the page and `/api/version`.
-- New `client/`, `deploy/wrangler.toml` and `scripts/deploy/`.
+- New `deploy/wrangler.toml` and `scripts/deploy/`; a build-id marker in `web/index.html`.
+- Depends on `add-battlefield-view` (#68): its code must merge first, since `web/` doesn't exist until then.
 - New workflow `.github/workflows/deploy.yml` and a wasm32 build step for `server` in `ci.yml`, in their own tier-0 PR (#76), because neither a spec PR nor a code PR may touch `.github/` (ADR 0013). Both do nothing until the code exists; deploys also wait for the owner to set the repo variable `DEPLOY_ENABLED`.
 - Outside the repo, done by the owner only: a Cloudflare API token and account id as GitHub secrets, and turning deploys on.
 - Tier 2: new ADR, new external dependencies (`worker`, `wrangler`), a new public URL.

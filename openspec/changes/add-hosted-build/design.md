@@ -2,9 +2,9 @@
 
 ## Context
 
-There is no browser client yet (#68) and no match server (#15). The renderer is decided (ADR 0021: TypeScript, three.js, HTML HUD). This change gives both a home and a pipeline, with the least code that proves the page and server deploy together. See proposal.md and the `hosted-build` delta spec.
+The browser client is specified but not built (`add-battlefield-view`, #68, ADR 0025: Vite app in `web/`, output `web/dist`), and there is no match server (#15). The renderer is decided (ADR 0021: TypeScript, three.js, HTML HUD). This change gives both a home and a pipeline, with the least code that proves the page and server deploy together. See proposal.md and the `hosted-build` delta spec.
 
-ADRs this design relies on: 0002, 0003, 0006, 0013 (judges, scenario tests), 0021. It adds ADR 0024.
+ADRs this design relies on: 0002, 0003, 0006, 0013 (judges, scenario tests), 0021, 0025. It adds ADR 0024.
 
 ## Goals / Non-Goals
 
@@ -22,9 +22,9 @@ ADRs this design relies on: 0002, 0003, 0006, 0013 (judges, scenario tests), 002
 
 - `crates/server`: a `cdylib` + `rlib` crate. Pure functions in `src/build.rs` and `src/routes.rs`, testable natively: `build_id(Option<&str>) -> String` (first 7 characters, or `dev`), `stamp_page(html, build) -> String` (replaces the `{{BUILD}}` marker), and `route(path) -> Route` (`Version`, `Page`, `NotFound`). The `worker` crate is a dependency only under `cfg(target_arch = "wasm32")`, and the `#[event(fetch)]` glue lives in `src/worker.rs` behind the same cfg, so `cargo test --workspace` on CI stays native.
 - The build id comes from `option_env!("SKIRMISH_BUILD")` at compile time, set by the deploy script from `GITHUB_SHA`.
-- `client/index.html`: the shell page with the game's name and `build {{BUILD}}`. #68 replaces it with its TypeScript build and keeps the marker.
-- `deploy/wrangler.toml`: Worker name `skirmish-protocol`, `main` from `worker-build`, `[assets] directory = "../client/dist"`, binding `ASSETS`, `run_worker_first = ["/", "/index.html", "/api/*"]`. `workers_dev = true`; no routes, no paid features.
-- `scripts/deploy/build.sh`: copies (later: builds) the client into `client/dist`, builds the Worker with `worker-build --release`. `scripts/deploy/deploy.sh`: runs `npx wrangler@4 deploy` with a pinned major.
+- `web/index.html` (owned by `add-battlefield-view`) gains one element: `<span class="build">build {{BUILD}}</span>` in the HUD corner. Vite copies the text through unchanged. The page's name comes from that change's page title and HUD.
+- `deploy/wrangler.toml`: Worker name `skirmish-protocol`, `main` from `worker-build`, `[assets] directory = "../web/dist"`, binding `ASSETS`, `run_worker_first = ["/", "/index.html", "/api/*"]`. `workers_dev = true`; no routes, no paid features.
+- `scripts/deploy/build.sh`: runs `npm ci` and `npm run build` in `web/` (which builds the bridge wasm per ADR 0025), then the Worker with `worker-build --release`. `scripts/deploy/deploy.sh`: runs `npx wrangler@4 deploy` with a pinned major.
 
 ### Serving
 
@@ -48,6 +48,7 @@ ADRs this design relies on: 0002, 0003, 0006, 0013 (judges, scenario tests), 002
 - [The build agent can't set secrets or variables] -> the code PR ships with deploys off; it lists the owner's steps in its body. That's an ask, not a guess (AGENTS.md "irreversible or outside the repo").
 - [`worker` 0.9 API churn] -> pin the minor version; glue is about 30 lines.
 - [Free-plan limits] -> see ADR 0024; the page itself is static and cheap.
+- [Depends on `add-battlefield-view`] -> `web/` must exist. Build this after that change's code PR merges; the spec PR is merged without the `spec` label and the build dispatched afterwards if needed.
 
 ## Open Questions
 
