@@ -26,7 +26,7 @@ Players SHALL take turns placing one unit at a time, starting with the winner of
 Once one player has placed all their units, the other player SHALL place each of their remaining units, one placement after another.
 
 #### Scenario: Larger army finishes
-- **GIVEN** player A has 2 units, player B has 4, and player A won the roll
+- **GIVEN** player A has 2 units, player B has 4, and player B won the roll
 - **WHEN** player A places their second unit
 - **THEN** player B places their third and then their fourth unit, and then round 1 starts
 
