@@ -2,7 +2,7 @@
 
 ## 1. Data
 
-- [ ] 1.1 Add `range` and `heavy` to weapons and faction files; update fixtures; verify with "Rifle and pistol ranges", "Ranged weapon without a range", "Blade with a range" and "Heavy launcher", and that existing army-data tests pass
+- [x] 1.1 Add `range` and `heavy` to weapons and faction files; update fixtures; verify with "Rifle and pistol ranges", "Ranged weapon without a range", "Blade with a range" and "Heavy launcher", and that existing army-data tests pass
 
 ## 2. The shoot action
 

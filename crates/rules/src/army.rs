@@ -7,7 +7,7 @@
 
 use std::fmt;
 
-use crate::battlefield::{MIN_BASE, MIN_HEIGHT, MIN_MOVE, Tenths};
+use crate::battlefield::{MIN_BASE, MIN_HEIGHT, MIN_MOVE, MIN_RANGE, Tenths};
 
 /// Lowest target number a roll can need: 2 means 2+.
 pub const TARGET_NUMBER_MIN: i32 = 2;
@@ -110,6 +110,8 @@ pub enum InvalidStat {
     UnitTooLarge(usize),
     /// A Height is below [`MIN_HEIGHT`].
     HeightTooSmall(Tenths),
+    /// A weapon's range is below [`MIN_RANGE`].
+    RangeTooSmall(Tenths),
 }
 
 impl fmt::Display for InvalidStat {
@@ -133,6 +135,7 @@ impl fmt::Display for InvalidStat {
                 )
             }
             Self::HeightTooSmall(height) => write!(f, "Height {height} is below {MIN_HEIGHT}"),
+            Self::RangeTooSmall(range) => write!(f, "range {range} is below {MIN_RANGE}"),
         }
     }
 }
@@ -149,11 +152,13 @@ pub enum WeaponKind {
     Ranged,
 }
 
-/// A weapon's name, kind and stat line.
+/// A weapon's name, kind, stat line, range and whether it is heavy.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct WeaponProfile {
     name: String,
     kind: WeaponKind,
+    range: Option<Tenths>,
+    heavy: bool,
     attacks: i32,
     accuracy: i32,
     power: i32,
@@ -164,7 +169,9 @@ pub struct WeaponProfile {
 impl WeaponProfile {
     /// A ranged weapon, if every value is in range. Accuracy is the target
     /// number: 3 means 3+. Use [`WeaponProfile::with_kind`] for a
-    /// close-combat weapon; faction files always state the kind.
+    /// close-combat weapon; faction files always state the kind. It has no
+    /// range, so it can't fire until [`WeaponProfile::with_range`] gives
+    /// one, and it is not heavy.
     pub fn new(
         name: impl Into<String>,
         attacks: i32,
@@ -176,6 +183,8 @@ impl WeaponProfile {
         Ok(Self {
             name: name.into(),
             kind: WeaponKind::Ranged,
+            range: None,
+            heavy: false,
             attacks: Stat::Attacks.check(attacks)?,
             accuracy: Stat::Accuracy.check(accuracy)?,
             power: Stat::Power.check(power)?,
@@ -189,8 +198,38 @@ impl WeaponProfile {
         Self { kind, ..self }
     }
 
+    /// This weapon with `range`, if it is at least [`MIN_RANGE`]. Faction
+    /// files give a range to every ranged weapon and to no close-combat
+    /// weapon (spec: `army-data`).
+    pub fn with_range(self, range: Tenths) -> Result<Self, InvalidStat> {
+        if range < MIN_RANGE {
+            return Err(InvalidStat::RangeTooSmall(range));
+        }
+        Ok(Self {
+            range: Some(range),
+            ..self
+        })
+    }
+
+    /// This weapon, heavy or not. A heavy weapon doesn't fire after its
+    /// unit has moved in the same activation (spec: `shooting`).
+    pub fn with_heavy(self, heavy: bool) -> Self {
+        Self { heavy, ..self }
+    }
+
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// How far the weapon shoots, base edge to base edge, or `None` for a
+    /// weapon that never shoots.
+    pub fn range(&self) -> Option<Tenths> {
+        self.range
+    }
+
+    /// Whether the weapon is heavy.
+    pub fn heavy(&self) -> bool {
+        self.heavy
     }
 
     /// Whether the weapon is used in fights or for shooting.

@@ -12,7 +12,7 @@ The crate does no file I/O, so it runs on the server and in WebAssembly. The cal
 
 ## Lengths
 
-Lengths (bases, Move, Height, map sizes, zone corners, objective positions, terrain corners and heights) are in meters, with at most one decimal place: `1`, `1.0`, `0.1` and `60.7` are lengths; `1.25` is a problem. The rules crate stores them as whole tenths of a meter (ADR 0016). This crate is the only place a float is read; it is converted to tenths at once.
+Lengths (bases, Move, Height, weapon ranges, map sizes, zone corners, objective positions, terrain corners and heights) are in meters, with at most one decimal place: `1`, `1.0`, `0.1` and `60.7` are lengths; `1.25` is a problem. The rules crate stores them as whole tenths of a meter (ADR 0016). This crate is the only place a float is read; it is converted to tenths at once.
 
 ## Faction file format
 
@@ -25,14 +25,17 @@ name = "Test Faction A"           # the faction's name
 # Weapons are defined once, by name, and models refer to them by that name.
 [weapons.Rifle]
 kind = "ranged"                   # "ranged" (shooting) or "close" (fights); required
+range = 24.0                      # meters, at least 0.1; required on ranged weapons, not allowed on close
 attacks = 2                       # at least 1
 accuracy = 4                      # target number, 2 to 6: 4 means 4+
 power = 4                         # at least 1
 penetration = 0                   # at least 0
 damage = 1                        # at least 1
+# heavy = true                    # optional, default false: doesn't fire after its unit moved this activation
 
 [weapons.Pistol]
 kind = "ranged"
+range = 12.0
 attacks = 1
 accuracy = 3
 power = 4
@@ -73,6 +76,8 @@ name = "Command Team"
   height = 2.0
   weapons = ["Rifle"]
 ```
+
+A weapon's `range` (capability `army-data`, used by `shooting`) is measured base edge to base edge and is a length like the others. Every ranged weapon needs one and a close-combat weapon may not have one. `heavy` is optional and must be `true` or `false`; a heavy weapon doesn't fire if its unit moved earlier in the same activation.
 
 All stats and counts must be whole numbers. A unit may have at most 20 models in total, counted across all its model entries (`rules::army::MAX_UNIT_MODELS`); a larger unit is one problem at the unit that gives its total, and its models are never built. A weapon name with spaces is quoted: `[weapons."Heavy Rifle"]`. Defining a weapon name twice makes the file unreadable TOML, so it is reported as a malformed-file problem that quotes the name.
 
@@ -132,6 +137,7 @@ name = "Example"
 
 [weapons.Rifle]
 kind = "ranged"
+range = 24.0
 attacks = 2
 accuracy = 4
 power = 4

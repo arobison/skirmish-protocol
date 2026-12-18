@@ -6,43 +6,46 @@
 # models in range controls an objective).
 #
 # First guess for a 40 to 60 minute match; playtests will tune every number.
-#
-# Kind and range: the file format can't hold them yet. Close combat (#13)
-# adds `kind` and shooting (#12) adds `range` and `heavy`. Each weapon's
-# planned values are in the comment beside it; those builds turn the comments
-# into keys.
-
 name = "Cinder Host"
 
-[weapons."Slug Thrower"]         # kind = "ranged", range = 18.0
+[weapons."Slug Thrower"]
+kind = "ranged"
+range = 18.0
 attacks = 2
 accuracy = 4
 power = 5
 penetration = 0
 damage = 1
 
-[weapons."Scrap Pistol"]         # kind = "ranged", range = 9.0
+[weapons."Scrap Pistol"]
+kind = "ranged"
+range = 9.0
 attacks = 2
 accuracy = 4
 power = 4
 penetration = 0
 damage = 1
 
-[weapons."Spike Cannon"]         # kind = "ranged", range = 36.0, heavy = true
+[weapons."Spike Cannon"]
+kind = "ranged"
+range = 36.0
+heavy = true
 attacks = 2
 accuracy = 4
 power = 8
 penetration = 2
 damage = 2
 
-[weapons."Hook Blade"]           # kind = "close"
+[weapons."Hook Blade"]
+kind = "close"
 attacks = 2
 accuracy = 4
 power = 4
 penetration = 0
 damage = 1
 
-[weapons.Cleaver]                # kind = "close"
+[weapons.Cleaver]
+kind = "close"
 attacks = 3
 accuracy = 3
 power = 6

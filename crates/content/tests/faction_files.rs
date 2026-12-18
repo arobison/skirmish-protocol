@@ -1,7 +1,7 @@
 //! Scenario tests for the `army-data` capability: loading faction files.
 
 use content::{Problem, parse_faction};
-use rules::army::{Army, WeaponKind};
+use rules::army::{Army, WeaponKind, WeaponProfile};
 use rules::battlefield::Tenths;
 use rules::dice::SeededDice;
 use rules::turn::{Match, MatchSettings, Player};
@@ -44,6 +44,7 @@ name = "Small"
 
 [weapons.Rifle]
 kind = "ranged"
+range = 24.0
 attacks = 2
 accuracy = 4
 power = 4
@@ -283,6 +284,7 @@ name = "Limits"
 
 [weapons.Sharp]
 kind = "ranged"
+range = 24.0
 attacks = 1
 accuracy = 2
 power = 1
@@ -291,6 +293,7 @@ damage = 1
 
 [weapons.Blunt]
 kind = "ranged"
+range = 24.0
 attacks = 1
 accuracy = 6
 power = 1
@@ -543,7 +546,7 @@ fn misspelled_stat_name() {
 #[test]
 fn unknown_fields_at_every_level() {
     let text = small_with("name = \"Small\"", "name = \"Small\"\ncolour = \"red\"")
-        .replace("damage = 1", "damage = 1\nrange = 24")
+        .replace("damage = 1", "damage = 1\nspread = 24")
         .replace(
             "name = \"Line Squad\"",
             "name = \"Line Squad\"\nleader = true",
@@ -553,7 +556,7 @@ fn unknown_fields_at_every_level() {
         shown,
         [
             r#"test.toml: unknown field "colour""#,
-            r#"test.toml: weapon "Rifle": unknown field "range""#,
+            r#"test.toml: weapon "Rifle": unknown field "spread""#,
             r#"test.toml: unit "Line Squad": unknown field "leader""#,
         ]
     );
@@ -691,5 +694,81 @@ fn unknown_kind() {
     one_problem(
         &small_with("kind = \"ranged\"", "kind = \"thrown\""),
         &[r#"weapon "Rifle""#, "thrown"],
+    );
+}
+
+// --- Ranged weapons have a range ---
+
+/// The weapon called `name` in `army`.
+fn weapon<'a>(army: &'a Army, name: &str) -> &'a WeaponProfile {
+    army.units()
+        .iter()
+        .flat_map(|u| u.models())
+        .flat_map(|m| m.weapons())
+        .find(|w| w.name() == name)
+        .unwrap_or_else(|| panic!("no weapon {name:?}"))
+}
+
+#[test]
+fn rifle_and_pistol_ranges() {
+    let army = load("test-faction-a.toml", FACTION_A);
+    assert_eq!(weapon(&army, "Rifle").range(), Some(Tenths(240)));
+    assert_eq!(weapon(&army, "Pistol").range(), Some(Tenths(120)));
+    assert_eq!(weapon(&army, "Blade").range(), None);
+}
+
+#[test]
+fn ranged_weapon_without_a_range() {
+    one_problem(
+        &small_with("range = 24.0\n", ""),
+        &[r#"weapon "Rifle""#, "range", "missing"],
+    );
+}
+
+#[test]
+fn blade_with_a_range() {
+    let text = small_with(
+        "\n[[units]]",
+        "\n[weapons.Blade]\nkind = \"close\"\nrange = 2.0\nattacks = 3\naccuracy = 3\npower = 4\npenetration = 1\ndamage = 1\n\n[[units]]",
+    );
+    one_problem(&text, &[r#"weapon "Blade""#, "range 2.0 m"]);
+}
+
+#[test]
+fn range_of_0_or_too_precise() {
+    one_problem(
+        &small_with("range = 24.0", "range = 0.0"),
+        &[r#"weapon "Rifle""#, "range 0.0 m is below 0.1 m"],
+    );
+    one_problem(
+        &small_with("range = 24.0", "range = 24.05"),
+        &[r#"weapon "Rifle""#, "range", "more than one decimal place"],
+    );
+    let army = load("small.toml", &small_with("range = 24.0", "range = 0.1"));
+    assert_eq!(weapon(&army, "Rifle").range(), Some(Tenths(1)));
+}
+
+// --- Weapons may be heavy ---
+
+#[test]
+fn heavy_launcher() {
+    let text = small_with(
+        "\n[[units]]",
+        "\n[weapons.Launcher]\nkind = \"ranged\"\nrange = 36.0\nheavy = true\nattacks = 1\naccuracy = 4\npower = 8\npenetration = 2\ndamage = 2\n\n[[units]]",
+    );
+    let text = text.replace(
+        r#"weapons = ["Rifle"]"#,
+        r#"weapons = ["Rifle", "Launcher"]"#,
+    );
+    let army = load("small.toml", &text);
+    assert!(weapon(&army, "Launcher").heavy());
+    assert!(!weapon(&army, "Rifle").heavy());
+}
+
+#[test]
+fn heavy_that_is_not_true_or_false() {
+    one_problem(
+        &small_with("range = 24.0", "range = 24.0\nheavy = \"yes\""),
+        &[r#"weapon "Rifle""#, "heavy", "not true or false"],
     );
 }
