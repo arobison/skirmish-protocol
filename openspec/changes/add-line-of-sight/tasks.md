@@ -15,8 +15,8 @@
 ## 3. The query
 
 - [x] 3.1 Add `Match::sight` and `SightReport` with visible, cover and high ground; verify with "Open ground", "Only the head shows", "Head over a low wall", "Hidden target has no cover result", "Partly hidden by a model only", "Exactly 2 m higher", "Just under 2 m higher", "Target higher than the shooter" and "Report of a low wall"
-- [ ] 3.2 Add the worst-case overflow test on a 1000 m map and the linear operation-count test
-- [ ] 3.3 Document terrain, `height` and the sight query in the rules and content READMEs; verify `cargo test --workspace`, clippy, the wasm builds of `rules` and `content`, and `scripts/fitness/rules-crate-purity.sh` pass
+- [x] 3.2 Add the worst-case overflow test on a 1000 m map and the linear operation-count test
+- [x] 3.3 Document terrain, `height` and the sight query in the rules and content READMEs; verify `cargo test --workspace`, clippy, the wasm builds of `rules` and `content`, and `scripts/fitness/rules-crate-purity.sh` pass
 
 ## Workflow follow-up
 

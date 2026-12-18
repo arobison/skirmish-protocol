@@ -1,6 +1,6 @@
 # content
 
-Reads Skirmish Protocol faction files and map files into the rules crate's types (ADR 0014). It implements the parsing half of the OpenSpec changes `add-army-data` (capability `army-data`) `add-battlefield` (map files, capability `battlefield`) and `add-objectives` (objectives in map files, capability `objectives`); the profile types, battlefield and match setup live in `crates/rules` (`rules::army`, `rules::battlefield`, `rules::turn::Match::from_armies`).
+Reads Skirmish Protocol faction files and map files into the rules crate's types (ADR 0014). It implements the parsing half of the OpenSpec changes `add-army-data` (capability `army-data`) `add-battlefield` (map files, capability `battlefield`), `add-objectives` (objectives in map files, capability `objectives`) and `add-line-of-sight` (terrain in map files, capability `line-of-sight`, and each model's Height, capability `army-data`); the profile types, battlefield and match setup live in `crates/rules` (`rules::army`, `rules::battlefield`, `rules::turn::Match::from_armies`).
 
 The crate does no file I/O, so it runs on the server and in WebAssembly. The caller reads the file and passes its name and text in. `crates/rules` stays free of dependencies (ADR 0003); this crate depends on `rules` and `toml`.
 
@@ -8,11 +8,11 @@ The crate does no file I/O, so it runs on the server and in WebAssembly. The cal
 
 - `parse_faction(file_name: &str, text: &str) -> Result<rules::army::Army, Vec<Problem>>`: reads one faction file. A file with any problem produces no army. A well-formed file reports every problem it has at once; a file that is not valid TOML reports one problem naming the line where it stops being readable.
 - `parse_map(file_name: &str, text: &str) -> Result<rules::battlefield::Battlefield, Vec<Problem>>`: reads one map file, checked the same way.
-- `Problem { file, location, message }`: one problem. `location` runs from outermost to innermost (`unit "Line Squad"`, `model entry 2`; `weapon "Rifle"`; `army`; `zone b (player B)`; `zones`; `objective 2 "Center"`; `objectives`; `line 7`). It displays as `test-faction-a.toml: unit "Line Squad", model entry 2: Health 0 is below 1`.
+- `Problem { file, location, message }`: one problem. `location` runs from outermost to innermost (`unit "Line Squad"`, `model entry 2`; `weapon "Rifle"`; `army`; `zone b (player B)`; `zones`; `objective 2 "Center"`; `objectives`; `terrain piece 1 "Ruin"`; `terrain`; `line 7`). It displays as `test-faction-a.toml: unit "Line Squad", model entry 2: Health 0 is below 1`.
 
 ## Lengths
 
-Lengths (bases, Move, map sizes, zone corners, objective positions) are in meters, with at most one decimal place: `1`, `1.0`, `0.1` and `60.7` are lengths; `1.25` is a problem. The rules crate stores them as whole tenths of a meter (ADR 0016). This crate is the only place a float is read; it is converted to tenths at once.
+Lengths (bases, Move, Height, map sizes, zone corners, objective positions, terrain corners and heights) are in meters, with at most one decimal place: `1`, `1.0`, `0.1` and `60.7` are lengths; `1.25` is a problem. The rules crate stores them as whole tenths of a meter (ADR 0016). This crate is the only place a float is read; it is converted to tenths at once.
 
 ## Faction file format
 
@@ -75,7 +75,7 @@ All stats and counts must be whole numbers. A weapon name with spaces is quoted:
 
 ## Map file format
 
-One battlefield per file, in TOML. Every field is required and any other field is a problem. Coordinates are `[x, y]` in meters from the corner where player A's side begins: x runs across the battlefield and y runs from player A's edge toward player B's.
+One battlefield per file, in TOML. Every field is required except `terrain`, and any other field is a problem. Coordinates are `[x, y]` in meters from the corner where player A's side begins: x runs across the battlefield and y runs from player A's edge toward player B's.
 
 ```toml
 # Test Field: placeholder map for tests, not real content.
@@ -107,6 +107,17 @@ max = [60, 44]
 ```
 
 Each zone must have area and lie on the battlefield, and the two zones must not overlap (sharing an edge is allowed). Each objective must lie on the battlefield (its edges count) and have a name no other objective has, and a map with no objectives is a problem. The objectives can come anywhere among the tables; the fixture lists them before the zones. A misspelled field that is close to a missing one (`widht` for `width`) is one problem that suggests the right name, not two.
+
+Terrain pieces (capability `line-of-sight`) are optional; a map may list none. Each is a convex outline raised straight up to its height, and blocks sight:
+
+```toml
+[[terrain]]
+name = "Ruin"                              # required
+corners = [[19, 5], [21, 5], [21, 15], [19, 15]]   # [x, y] corners, in order
+height = 3                                 # meters, at least 0.1
+```
+
+A piece needs at least 3 corners, every corner on the battlefield (its edges count), and a convex outline: every corner turns the same way, either way round, and the outline goes around once. Build L-shapes and other outlines from several pieces; pieces may overlap each other and the deployment zones. Problems name the piece as `terrain piece 2 "Ruin"`, numbered from 1. Terrain does not affect movement or placement yet.
 
 The fixtures in `tests/fixtures/` are two small placeholder factions and a placeholder map used by the tests; they are not real content.
 

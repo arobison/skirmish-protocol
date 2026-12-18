@@ -651,6 +651,76 @@ mod tests {
         assert!(blocked_by_model(at(100, 100, 31), at(300, 100, 31), raised));
     }
 
+    // The worst case for overflow: the largest positions, bases and
+    // heights the types allow, where products pass `i128` and the
+    // comparisons have to widen.
+    #[test]
+    fn sight_math_has_no_overflow_at_the_extremes() {
+        let (min, max) = (i32::MIN, i32::MAX);
+        let at = |x, y, z| Point3::new(x, y, z);
+        // A 1 m base far along a line spanning every x: tangent at 0.5 m.
+        let m = |y| model(0, y, 20);
+        assert!(!blocked_by_model(at(min, 0, 10), at(max, 0, 10), m(5)));
+        assert!(blocked_by_model(at(min, 0, 10), at(max, 0, 10), m(4)));
+        // The largest base, and the tallest model.
+        let huge = Cylinder {
+            center: Position::new(0, max),
+            base: Tenths(max),
+            elevation: Tenths(0),
+            height: Tenths(max),
+        };
+        assert!(blocked_by_model(
+            at(min, max, max - 1),
+            at(max, max, 1),
+            huge
+        ));
+        assert!(!blocked_by_model(
+            at(min, min, max),
+            at(max, min, max),
+            huge
+        ));
+        // A line of no length is a point inside or outside.
+        assert!(blocked_by_model(at(0, 0, 10), at(0, 0, 10), m(0)));
+        assert!(!blocked_by_model(at(0, 5, 10), at(0, 5, 10), m(0)));
+        // The largest terrain piece: through it, along its edge and over
+        // its top.
+        let corners = [(min, min), (max, min), (max, max), (min, max)]
+            .map(|(x, y)| Position::new(x, y))
+            .to_vec();
+        let block = TerrainPiece::new("Block", corners, Tenths(max)).unwrap();
+        assert!(blocked_by_terrain(at(min, min, 1), at(max, max, 1), &block));
+        assert!(!blocked_by_terrain(
+            at(min, min, 1),
+            at(max, min, 1),
+            &block
+        ));
+        assert!(!blocked_by_terrain(
+            at(min, 0, max),
+            at(max, 0, max),
+            &block
+        ));
+        assert!(blocked_by_terrain(
+            at(min, 0, max - 1),
+            at(max, 0, max),
+            &block
+        ));
+        // Base points of the largest base, seen from the far corner: the
+        // radius times 1/sqrt(2), about 759,250,124.6 tenths each way,
+        // rounded to the nearest tenth.
+        let far = Cylinder {
+            center: Position::new(max, max),
+            base: Tenths(max),
+            elevation: Tenths(max),
+            height: Tenths(max),
+        };
+        let points = far.sight_points(Position::new(min, min));
+        let offset = i64::from(max) - i64::from(points[2].x.0);
+        assert_eq!(offset, 759_250_125);
+        assert_eq!(points[2].x, points[2].y);
+        assert_eq!(points[0].z, Tenths(max));
+        assert_eq!(points[1].z, Tenths(max));
+    }
+
     #[test]
     fn rationals_compare_exactly() {
         assert_eq!(Ratio::new(1, 3).cmp(Ratio::new(2, 6)), Ordering::Equal);

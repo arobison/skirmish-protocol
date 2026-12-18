@@ -256,6 +256,104 @@ fn report_of_a_low_wall() {
     assert!(!report.high_ground);
 }
 
+// Cost and size limits (design.md of `add-line-of-sight`).
+
+/// A match on a square battlefield `size` tenths each way with `terrain`:
+/// unit 0 (player A) is one model, the shooter; unit 1 (player B) is one
+/// model, the target; unit 2 (player B) has `others` models. Every model
+/// has a 1 m base and Height `height` tenths, and none is placed.
+fn crowd_match(size: i32, terrain: Vec<TerrainPiece>, others: usize, height: i32) -> Match {
+    let field = Battlefield::new(
+        "Wide Field",
+        Tenths(size),
+        Tenths(size),
+        Zone::new(Position::new(0, 0), Position::new(size, 10)),
+        Zone::new(Position::new(0, size - 10), Position::new(size, size)),
+    )
+    .unwrap()
+    .with_terrain(terrain)
+    .unwrap();
+    let unit = |owner, n| {
+        let profile = UnitProfile::new("", vec![trooper(height); n]).unwrap();
+        UnitSetup::from_profile(owner, &profile)
+    };
+    let mut units = vec![unit(Player::A, 1), unit(Player::B, 1)];
+    if others > 0 {
+        units.push(unit(Player::B, others));
+    }
+    let mut dice = ScriptedDice::new(&[6, 1]);
+    Match::setup(MatchSettings::default(), Some(&field), &units, &mut dice)
+        .unwrap()
+        .0
+}
+
+/// A square terrain piece 1 m across with its lower corner at (x, y)
+/// tenths.
+fn crate_at(x: i32, y: i32, height: i32) -> TerrainPiece {
+    let corners = [(x, y), (x + 10, y), (x + 10, y + 10), (x, y + 10)]
+        .map(|(x, y)| Position::new(x, y))
+        .to_vec();
+    TerrainPiece::new("Crate", corners, Tenths(height)).unwrap()
+}
+
+#[test]
+fn worst_case_on_a_1000_m_map() {
+    // Shooter and target 1000 m tall in opposite corners of a 1000 m
+    // map, across a block 600 m wide and exactly as tall as their eyes.
+    let block = [(2000, 2000), (8000, 2000), (8000, 8000), (2000, 8000)]
+        .map(|(x, y)| Position::new(x, y))
+        .to_vec();
+    let block = TerrainPiece::new("Block", block, Tenths(10_000)).unwrap();
+    let mut game = crowd_match(10_000, vec![block], 1, 10_000);
+    put(&mut game, 0, 0, 5, 5);
+    put(&mut game, 1, 0, 9995, 9995);
+    // Another model in the far corner, off every line.
+    put(&mut game, 2, 0, 9995, 5);
+    let report = sight(&game);
+    assert_eq!(report.eye, Point3::new(5, 5, 10_000));
+    // 0.5 m × 1/sqrt(2) = 0.35 m, rounded to 0.4 m each way.
+    assert_eq!(report.lines[2].point, Point3::new(9991, 9991, 0));
+    assert_eq!(
+        results(&report),
+        [CLEAR, TERRAIN, TERRAIN, TERRAIN, TERRAIN]
+    );
+    assert!(report.visible && report.in_cover);
+    // Raised 1000 m, the shooter is on high ground, but the block still
+    // hides all but the head: 80% of the way along, the line to the chest
+    // (from 2000 m down to 500 m) is at 800 m, inside the block.
+    game.units[0].models[0].elevation = Tenths(10_000);
+    let report = sight(&game);
+    assert!(report.high_ground);
+    assert_eq!(report.eye.z, Tenths(20_000));
+    assert_eq!(
+        results(&report),
+        [CLEAR, TERRAIN, TERRAIN, TERRAIN, TERRAIN]
+    );
+}
+
+#[test]
+fn cost_grows_linearly_with_pieces_and_models() {
+    // `pieces` crates along the top edge and `others` models in a row
+    // halfway up, all off the five lines, so every line tests every solid.
+    let tests = |pieces: i32, others: usize| {
+        let terrain = (0..pieces).map(|i| crate_at(15 * i, 420, 30)).collect();
+        let mut game = crowd_match(600, terrain, others, 20);
+        put(&mut game, 0, 0, 100, 100);
+        put(&mut game, 1, 0, 300, 100);
+        for m in 0..others as u32 {
+            put(&mut game, 2, m, 10 + 12 * m as i32, 250);
+        }
+        let (report, tests) = game.sight_counting(SHOOTER, TARGET).unwrap();
+        assert_eq!(results(&report), [CLEAR; 5]);
+        tests
+    };
+    assert_eq!(tests(0, 0), 0);
+    // The budget case from the design: 5 lines × (30 pieces + 40 models).
+    assert_eq!(tests(30, 40), 350);
+    assert_eq!(tests(30, 0), 150);
+    assert_eq!(tests(0, 40), 200);
+}
+
 // Which models take part.
 
 #[test]

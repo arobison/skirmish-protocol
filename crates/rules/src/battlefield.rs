@@ -406,13 +406,14 @@ impl TerrainPiece {
 /// The sign of every turn of a closed outline (1 counterclockwise, -1
 /// clockwise), if every corner turns the same way and the outline goes
 /// around exactly once, so it is convex; `None` otherwise.
-fn convex_turn(corners: &[Position]) -> Option<i64> {
+fn convex_turn(corners: &[Position]) -> Option<i128> {
     let n = corners.len();
+    // In i128, so the cross products of any two edges fit.
     let edge = |i: usize| {
         let (a, b) = (corners[i], corners[(i + 1) % n]);
         (
-            i64::from(b.x.0) - i64::from(a.x.0),
-            i64::from(b.y.0) - i64::from(a.y.0),
+            i128::from(b.x.0) - i128::from(a.x.0),
+            i128::from(b.y.0) - i128::from(a.y.0),
         )
     };
     let mut sign = 0;
@@ -427,8 +428,8 @@ fn convex_turn(corners: &[Position]) -> Option<i64> {
     // Turning the same way at every corner still allows a star that winds
     // around twice; going around once, the edges change direction across
     // the battlefield exactly twice and up it exactly twice.
-    let changes = |part: fn((i64, i64)) -> i64| {
-        let signs: Vec<i64> = (0..n)
+    let changes = |part: fn((i128, i128)) -> i128| {
+        let signs: Vec<i128> = (0..n)
             .map(|i| part(edge(i)).signum())
             .filter(|&s| s != 0)
             .collect();
@@ -1018,6 +1019,18 @@ mod tests {
         assert_eq!(
             TerrainPiece::new("Flat", square, Tenths(0)),
             Err(InvalidTerrain::TooLow(Tenths(0)))
+        );
+    }
+
+    #[test]
+    fn convexity_has_no_overflow_at_the_extremes() {
+        let (min, max) = (i32::MIN, i32::MAX);
+        let square = outline(&[(min, min), (max, min), (max, max), (min, max)]);
+        assert!(TerrainPiece::new("Huge", square, Tenths(max)).is_ok());
+        let bent = outline(&[(min, min), (max, min), (min + 1, min + 1), (min, max)]);
+        assert_eq!(
+            TerrainPiece::new("Bent", bent, Tenths(1)),
+            Err(InvalidTerrain::NotConvex)
         );
     }
 
