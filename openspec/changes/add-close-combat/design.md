@@ -41,6 +41,11 @@ ADRs this design relies on: 0003, 0004, 0005, 0007, 0011, 0014, 0016, 0017, 0022
 - No cover or high ground: the fight passes `false` for both.
 - Alternative considered: one attack call per unit with a single weapon profile. Rejected: mixed units carry different close-combat weapons.
 
+### Casualties and unit spread
+
+- A model at 0 Health has no footprint: it blocks nothing, counts for nothing and is skipped by spread checks. Casualties may split a unit (Austin, 2026-12-18); every move, charge or withdraw still checks spread on the unit's surviving models at the end, so the unit's next one must rejoin it.
+- Alternatives: remove models cut off from the largest group (hidden extra losses); let splits stand for good (units scatter).
+
 ### Data
 
 - Weapons gain a required `kind = "close" | "ranged"`. Fixtures: Rifle and Pistol ranged, Blade close; add a "Maul" for the scenario.
