@@ -187,6 +187,55 @@ impl fmt::Display for Zone {
     }
 }
 
+/// How close a model's base must be to an objective to count toward it:
+/// 3 m (spec: `objectives`).
+pub const CONTROL_RANGE: Tenths = Tenths::meters(3);
+
+/// Identifies an objective: its place in the battlefield's list of
+/// objectives, counting from 0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ObjectiveId(pub u32);
+
+impl fmt::Display for ObjectiveId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "objective {}", self.0)
+    }
+}
+
+/// A named point on the battlefield that players score for controlling.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Objective {
+    pub name: String,
+    pub at: Position,
+}
+
+impl Objective {
+    pub fn new(name: impl Into<String>, at: Position) -> Self {
+        Self {
+            name: name.into(),
+            at,
+        }
+    }
+
+    /// Whether a base counts as within [`CONTROL_RANGE`] of the objective:
+    /// the objective is a base of no size, measured edge to edge as any
+    /// other distance (ADR 0016). Exactly 3 m counts.
+    pub fn in_range(&self, footprint: Footprint) -> bool {
+        Footprint::new(self.at, Tenths(0)).within(footprint, CONTROL_RANGE)
+    }
+}
+
+/// Who controls an objective, from how many models of player A and of
+/// player B count toward it: the player with more, or nobody if the
+/// counts are equal.
+pub fn controller(a: usize, b: usize) -> Option<Player> {
+    match a.cmp(&b) {
+        std::cmp::Ordering::Greater => Some(Player::A),
+        std::cmp::Ordering::Less => Some(Player::B),
+        std::cmp::Ordering::Equal => None,
+    }
+}
+
 /// Why a battlefield could not be built.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum InvalidBattlefield {
@@ -200,6 +249,12 @@ pub enum InvalidBattlefield {
     ZoneOffBattlefield(Player),
     /// The two zones overlap.
     ZonesOverlap,
+    /// The battlefield was given an empty list of objectives.
+    NoObjectives,
+    /// This objective lies outside the battlefield.
+    ObjectiveOffBattlefield(ObjectiveId),
+    /// This objective has the same name as an earlier one.
+    DuplicateObjectiveName(ObjectiveId),
 }
 
 impl fmt::Display for InvalidBattlefield {
@@ -212,20 +267,28 @@ impl fmt::Display for InvalidBattlefield {
                 write!(f, "{p}'s zone reaches past the battlefield edge")
             }
             Self::ZonesOverlap => write!(f, "the two zones overlap"),
+            Self::NoObjectives => write!(f, "the battlefield has no objectives"),
+            Self::ObjectiveOffBattlefield(id) => {
+                write!(f, "{id} lies outside the battlefield")
+            }
+            Self::DuplicateObjectiveName(id) => {
+                write!(f, "{id} has the same name as an earlier objective")
+            }
         }
     }
 }
 
 impl std::error::Error for InvalidBattlefield {}
 
-/// The battlefield a match is played on: its name, size and one deployment
-/// zone per player. The lower-left corner is (0, 0).
+/// The battlefield a match is played on: its name, size, one deployment
+/// zone per player and its objectives. The lower-left corner is (0, 0).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Battlefield {
     name: String,
     width: Tenths,
     depth: Tenths,
     zones: [Zone; 2],
+    objectives: Vec<Objective>,
 }
 
 impl Battlefield {
@@ -265,7 +328,39 @@ impl Battlefield {
             width,
             depth,
             zones: [zone_a, zone_b],
+            objectives: Vec::new(),
         })
+    }
+
+    /// This battlefield with `objectives`, if there is at least one, each
+    /// lies on the battlefield (its edges included) and no two share a
+    /// name. A battlefield built only with [`Battlefield::new`] has no
+    /// objectives, so nothing scores on it.
+    pub fn with_objectives(
+        mut self,
+        objectives: Vec<Objective>,
+    ) -> Result<Self, InvalidBattlefield> {
+        if objectives.is_empty() {
+            return Err(InvalidBattlefield::NoObjectives);
+        }
+        for (i, objective) in objectives.iter().enumerate() {
+            let id = ObjectiveId(i as u32);
+            let at = objective.at;
+            if at.x.0 < 0 || at.y.0 < 0 || at.x > self.width || at.y > self.depth {
+                return Err(InvalidBattlefield::ObjectiveOffBattlefield(id));
+            }
+            if objectives[..i].iter().any(|o| o.name == objective.name) {
+                return Err(InvalidBattlefield::DuplicateObjectiveName(id));
+            }
+        }
+        self.objectives = objectives;
+        Ok(self)
+    }
+
+    /// The objectives, in the order the map lists them; an [`ObjectiveId`]
+    /// is a place in this list.
+    pub fn objectives(&self) -> &[Objective] {
+        &self.objectives
     }
 
     pub fn name(&self) -> &str {
@@ -466,6 +561,102 @@ mod tests {
         assert_eq!(ok.zone(Player::B), zone_b);
         assert!(ok.zone(Player::A).contains(trooper(5, 115)));
         assert!(!ok.zone(Player::A).contains(trooper(5, 116)));
+    }
+
+    // Requirement: Objectives in a map file are checked (the map file side
+    // is tested in `crates/content/tests/map_files.rs`).
+
+    fn center(x: i32) -> Vec<Objective> {
+        vec![Objective::new("Center", Position::new(x, 220))]
+    }
+
+    #[test]
+    fn objective_on_the_edge() {
+        let field = test_field().with_objectives(center(600)).unwrap();
+        assert_eq!(field.objectives(), center(600));
+        let corner = vec![Objective::new("Corner", Position::new(0, 0))];
+        assert!(test_field().with_objectives(corner).is_ok());
+    }
+
+    #[test]
+    fn objective_past_the_edge() {
+        let err = test_field().with_objectives(center(601)).unwrap_err();
+        assert_eq!(
+            err,
+            InvalidBattlefield::ObjectiveOffBattlefield(ObjectiveId(0))
+        );
+        assert_eq!(err.to_string(), "objective 0 lies outside the battlefield");
+        let below = vec![Objective::new("Low", Position::new(300, -1))];
+        assert!(test_field().with_objectives(below).is_err());
+    }
+
+    #[test]
+    fn objective_list_checks() {
+        assert_eq!(
+            test_field().with_objectives(vec![]),
+            Err(InvalidBattlefield::NoObjectives)
+        );
+        let twice = vec![
+            Objective::new("Center", Position::new(300, 220)),
+            Objective::new("North", Position::new(300, 80)),
+            Objective::new("Center", Position::new(300, 360)),
+        ];
+        assert_eq!(
+            test_field().with_objectives(twice),
+            Err(InvalidBattlefield::DuplicateObjectiveName(ObjectiveId(2)))
+        );
+        assert!(test_field().objectives().is_empty());
+    }
+
+    // Requirement: Models within control range count (destroyed models are
+    // tested with the match, in `turn/objective_tests.rs`).
+
+    fn objective() -> Objective {
+        Objective::new("Center", Position::new(300, 220))
+    }
+
+    #[test]
+    fn exactly_3_m() {
+        // A 1 m base whose center is 3.5 m away: its edge is 3 m away.
+        assert!(objective().in_range(trooper(335, 220)));
+        // The same distance on a diagonal: 2.1 m across and 2.8 m up.
+        assert!(objective().in_range(trooper(321, 248)));
+        assert_eq!(CONTROL_RANGE, Tenths(30));
+    }
+
+    #[test]
+    fn just_outside() {
+        assert!(!objective().in_range(trooper(336, 220)));
+        assert!(!objective().in_range(trooper(300, 184)));
+    }
+
+    #[test]
+    fn base_over_the_objective() {
+        assert!(objective().in_range(trooper(302, 220)));
+        assert!(objective().in_range(trooper(300, 220)));
+    }
+
+    // Requirement: More models controls an objective (unit by unit, with
+    // the match, in `turn/objective_tests.rs`).
+
+    #[test]
+    fn three_against_two() {
+        assert_eq!(controller(3, 2), Some(Player::A));
+    }
+
+    #[test]
+    fn equal_counts() {
+        assert_eq!(controller(2, 2), None);
+    }
+
+    #[test]
+    fn nobody_near() {
+        assert_eq!(controller(0, 0), None);
+    }
+
+    #[test]
+    fn one_model_alone() {
+        assert_eq!(controller(0, 1), Some(Player::B));
     }
 
     #[test]

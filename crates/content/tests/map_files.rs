@@ -1,7 +1,7 @@
 //! Scenario tests for map files (capability `battlefield`).
 
 use content::{Problem, parse_map};
-use rules::battlefield::{Battlefield, Position, Tenths, Zone};
+use rules::battlefield::{Battlefield, Objective, Position, Tenths, Zone};
 use rules::turn::Player;
 
 const TEST_FIELD: &str = include_str!("fixtures/test-field.toml");
@@ -137,6 +137,95 @@ fn unknown_fields_and_missing_name() {
             "map.toml: the map's name is missing",
             r#"map.toml: zone a (player A): unknown field "color""#,
         ]
+    );
+}
+
+// --- A map file lists objectives (capability `objectives`) ---
+
+#[test]
+fn three_objectives() {
+    let field = load(TEST_FIELD);
+    assert_eq!(
+        field.objectives(),
+        [
+            Objective::new("North", Position::new(300, 80)),
+            Objective::new("Center", Position::new(300, 220)),
+            Objective::new("South", Position::new(300, 360)),
+        ]
+    );
+}
+
+// --- Objectives in a map file are checked ---
+
+/// `TEST_FIELD` without its objectives.
+fn field_without_objectives() -> String {
+    let start = TEST_FIELD.find("[[objectives]]").unwrap();
+    let end = TEST_FIELD.find("[zones.a]").unwrap();
+    format!("{}{}", &TEST_FIELD[..start], &TEST_FIELD[end..])
+}
+
+#[test]
+fn no_objectives() {
+    let shown = rejected(&field_without_objectives());
+    assert_eq!(shown, ["map.toml: objectives: the map has no objectives"]);
+    let empty_list = format!("objectives = []\n{}", field_without_objectives());
+    assert_eq!(
+        rejected(&empty_list),
+        ["map.toml: objectives: the map has no objectives"]
+    );
+}
+
+#[test]
+fn objective_past_the_edge() {
+    let shown = rejected(&field_with("at = [30, 22]", "at = [60.1, 22]"));
+    assert_eq!(shown.len(), 1, "{shown:?}");
+    assert!(
+        shown[0].starts_with(r#"map.toml: objective 2 "Center": "#),
+        "{shown:?}"
+    );
+    assert!(shown[0].contains("outside the battlefield"), "{shown:?}");
+}
+
+#[test]
+fn objective_on_the_edge() {
+    let field = load(&field_with("at = [30, 22]", "at = [60, 22]"));
+    assert_eq!(field.objectives()[1].at, Position::new(600, 220));
+    let field = load(&field_with("at = [30, 8]", "at = [0, 0]"));
+    assert_eq!(field.objectives()[0].at, Position::new(0, 0));
+}
+
+#[test]
+fn duplicate_name_and_two_decimal_places() {
+    let text = field_with("at = [30, 22]", "at = [30.25, 22]")
+        .replace("name = \"South\"", "name = \"Center\"");
+    let shown = rejected(&text);
+    assert_eq!(shown.len(), 2, "{shown:?}");
+    assert_eq!(
+        shown[0],
+        r#"map.toml: objective 2 "Center": at x 30.25 m has more than one decimal place"#
+    );
+    assert_eq!(
+        shown[1],
+        r#"map.toml: objective 3 "Center": another objective is already named "Center"; each name must differ"#
+    );
+}
+
+#[test]
+fn objective_fields_are_checked() {
+    let text = field_with("name = \"North\"\n", "").replace("at = [30, 36]", "where = [30, 36]");
+    let shown = rejected(&text);
+    assert_eq!(
+        shown,
+        [
+            "map.toml: objective 1: the objective's name is missing",
+            r#"map.toml: objective 3 "South": unknown field "where""#,
+            r#"map.toml: objective 3 "South": at is missing"#,
+        ]
+    );
+    let shown = rejected(&TEST_FIELD.replace("[[objectives]]", "[[objectivs]]"));
+    assert_eq!(
+        shown,
+        [r#"map.toml: unknown field "objectivs"; did you mean "objectives"?"#]
     );
 }
 

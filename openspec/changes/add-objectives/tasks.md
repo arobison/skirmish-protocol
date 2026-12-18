@@ -2,8 +2,8 @@
 
 ## 1. Data
 
-- [ ] 1.1 Add `Objective` and `objectives` to `Battlefield`, with validation (at least one, unique names, on the board); verify with tests for "Objective on the edge" and "Objective past the edge"
-- [ ] 1.2 Parse `[[objectives]]` in `content::parse_map` and add three objectives to `test-field.toml`; verify with tests for "Three objectives", "No objectives" and "Duplicate name and two decimal places"
+- [x] 1.1 Add `Objective` and `objectives` to `Battlefield`, with validation (at least one, unique names, on the board); verify with tests for "Objective on the edge" and "Objective past the edge"
+- [x] 1.2 Parse `[[objectives]]` in `content::parse_map` and add three objectives to `test-field.toml`; verify with tests for "Three objectives", "No objectives" and "Duplicate name and two decimal places"
 
 ## 2. Control
 

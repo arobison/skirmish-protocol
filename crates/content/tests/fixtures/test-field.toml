@@ -3,6 +3,18 @@ name = "Test Field"
 width = 60          # meters across
 depth = 44          # meters from player A's edge to player B's
 
+[[objectives]]      # objective 1
+name = "North"
+at = [30, 8]        # [x, y] in meters
+
+[[objectives]]      # objective 2
+name = "Center"
+at = [30, 22]
+
+[[objectives]]      # objective 3
+name = "South"
+at = [30, 36]
+
 [zones.a]           # player A's deployment zone
 min = [0, 0]        # [x, y] of the lower corner, in meters
 max = [60, 12]      # [x, y] of the upper corner
