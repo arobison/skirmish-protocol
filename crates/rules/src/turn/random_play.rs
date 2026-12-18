@@ -137,8 +137,8 @@ struct Record {
     end: Match,
 }
 
-/// Checks the deployment and turn rules over a match's events as they
-/// arrive.
+/// Checks the deployment, turn and scoring rules over a match's events as
+/// they arrive.
 struct Checker {
     unit_count: u32,
     placed: BTreeSet<UnitId>,
@@ -146,6 +146,10 @@ struct Checker {
     activated_this_round: BTreeSet<UnitId>,
     destroyed: BTreeSet<UnitId>,
     turns_this_round: u32,
+    /// The scores as last reported.
+    scores: [u32; 2],
+    /// The event before the one being checked.
+    previous: Option<Event>,
 }
 
 impl Checker {
@@ -157,11 +161,15 @@ impl Checker {
             activated_this_round: BTreeSet::new(),
             destroyed: BTreeSet::new(),
             turns_this_round: 0,
+            scores: [0, 0],
+            previous: None,
         }
     }
 
     fn check(&mut self, events: &[Event], context: &str) {
         for event in events {
+            self.check_scoring(event, context);
+            self.previous = Some(event.clone());
             match *event {
                 Event::UnitPlaced { unit, .. } => {
                     assert!(!self.deployment_ended, "{context}: {unit} placed late");
@@ -208,10 +216,57 @@ impl Checker {
             }
         }
     }
+
+    /// Every round end is scored at once, scores never fall and rise by
+    /// exactly the objectives each player controls, and a match that ends
+    /// after its last round goes to the higher score.
+    fn check_scoring(&mut self, event: &Event, context: &str) {
+        let after_round_end = matches!(self.previous, Some(Event::RoundEnded { .. }));
+        match event {
+            Event::RoundScored {
+                round,
+                control,
+                scores,
+            } => {
+                assert_eq!(
+                    self.previous,
+                    Some(Event::RoundEnded { round: *round }),
+                    "{context}: round {round} scored out of place"
+                );
+                assert_eq!(control.len(), 3, "{context}: not every objective reported");
+                let mut expected = self.scores;
+                for player in control.iter().filter_map(|&(_, p)| p) {
+                    expected[player_index(player)] += 1;
+                }
+                assert_eq!(*scores, expected, "{context}: round {round} scored wrongly");
+                self.scores = *scores;
+            }
+            Event::MatchEnded { result } => {
+                assert!(
+                    !after_round_end,
+                    "{context}: the last round ended without scoring"
+                );
+                if matches!(self.previous, Some(Event::RoundScored { .. })) {
+                    let [a, b] = self.scores;
+                    let by_score = match a.cmp(&b) {
+                        std::cmp::Ordering::Greater => Some(Player::A),
+                        std::cmp::Ordering::Less => Some(Player::B),
+                        std::cmp::Ordering::Equal => None,
+                    };
+                    assert_eq!(
+                        result.winner, by_score,
+                        "{context}: the winner does not match the scores {a} to {b}"
+                    );
+                }
+            }
+            _ => assert!(!after_round_end, "{context}: a round ended without scoring"),
+        }
+    }
 }
 
 /// The battlefield random matches deploy on: 60 m by 44 m with 12 m deep
-/// zones, as in the test map.
+/// zones and three objectives, as in the test map. North and South lie in
+/// the zones, so deployment alone decides who scores them.
 fn field() -> Battlefield {
     Battlefield::new(
         "Random Field",
@@ -220,6 +275,12 @@ fn field() -> Battlefield {
         Zone::new(Position::new(0, 0), Position::new(600, 120)),
         Zone::new(Position::new(0, 320), Position::new(600, 440)),
     )
+    .unwrap()
+    .with_objectives(vec![
+        Objective::new("North", Position::new(300, 80)),
+        Objective::new("Center", Position::new(300, 220)),
+        Objective::new("South", Position::new(300, 360)),
+    ])
     .unwrap()
 }
 
@@ -283,6 +344,7 @@ fn play(settings: MatchSettings, units: Vec<UnitSetup>, seed: u64, player_seed: 
         events.extend(new_events);
     }
     assert!(game.result().is_some(), "{context}: no legal order left");
+    assert_eq!(game.scores(), checker.scores, "{context}: scores differ");
     Record {
         settings,
         units,
@@ -344,20 +406,31 @@ fn pick_is_in_range_and_reaches_every_value() {
 fn random_matches_follow_the_turn_rules() {
     let mut setup_dice = SeededDice::new(20_261_216);
     let mut by_winner = [0u32; 3];
+    let mut won_on_score = 0;
     for seed in 1..=2_000u64 {
         let (settings, units) = random_setup(&mut setup_dice);
         let record = play(settings, units, seed, seed + 1_000_000);
         let (end, events) = replay(&record);
         assert_eq!(events, record.events, "seed {seed}: replay differs");
         assert_eq!(end, record.end, "seed {seed}: replay ends differently");
-        by_winner[match record.end.result().unwrap().winner {
+        let winner = record.end.result().unwrap().winner;
+        by_winner[match winner {
             Some(Player::A) => 0,
             Some(Player::B) => 1,
             None => 2,
         }] += 1;
+        let scored_last = matches!(
+            record.events[record.events.len() - 2],
+            Event::RoundScored { .. }
+        );
+        if scored_last && winner.is_some() {
+            won_on_score += 1;
+        }
     }
-    // The random setups reach every kind of ending.
+    // The random setups reach every kind of ending, including a win on
+    // score.
     assert!(by_winner.iter().all(|&n| n > 0), "endings: {by_winner:?}");
+    assert!(won_on_score > 0, "no match was won on score");
 }
 
 // Requirement: Matches replay from seed and orders

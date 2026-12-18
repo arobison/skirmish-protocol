@@ -2,7 +2,7 @@
 
 The game's rules core: a pure, integer-only Rust library with no I/O, networking or rendering. It runs natively on the authoritative server and as WebAssembly in the browser, and both compute identical results from the same inputs and dice seed.
 
-This crate implements the OpenSpec changes `add-attack-resolution` (capabilities `dice` and `attack-resolution`), `add-turn-sequence` (capability `turn-sequence`), the rules half of `add-army-data` (capability `army-data`; faction files are parsed by `crates/content`) and the rules half of `add-battlefield` (capabilities `battlefield` and `deployment`; map files are parsed by `crates/content`).
+This crate implements the OpenSpec changes `add-attack-resolution` (capabilities `dice` and `attack-resolution`), `add-turn-sequence` (capability `turn-sequence`), the rules half of `add-army-data` (capability `army-data`; faction files are parsed by `crates/content`) the rules half of `add-battlefield` (capabilities `battlefield` and `deployment`; map files are parsed by `crates/content`) and the rules half of `add-objectives` (capability `objectives` and the score-decided match end in `turn-sequence`).
 
 ## Public API
 
@@ -34,6 +34,7 @@ Positions and distances follow ADR 0016: every length is a whole number of tenth
 - `distance(a, b) -> Tenths`: the edge-to-edge distance rounded down to a tenth, for display only.
 - `unit_is_spread_legally(&[Footprint])`: whether a unit's models form one connected group, each link within `SPREAD_DISTANCE` (2 m).
 - `Zone { min, max }` and `Battlefield::new(name, width, depth, zone_a, zone_b) -> Result<Battlefield, InvalidBattlefield>`: refuses a width or depth below `MIN_BATTLEFIELD_SIZE` (1 m), a zone with no area or reaching past the edge, and overlapping zones. `Battlefield::zone(player)` and `holds(footprint)` answer the placement checks.
+- Objectives: `Objective { name, at }` is a named point. `Battlefield::with_objectives(Vec<Objective>)` adds them, refusing an empty list (`NoObjectives`), one off the battlefield (`ObjectiveOffBattlefield(ObjectiveId)`; the edges count as on) and a repeated name (`DuplicateObjectiveName(ObjectiveId)`); `objectives()` lists them, and an `ObjectiveId` is a place in that list. A battlefield built only with `new` has no objectives. `Objective::in_range(footprint)` is true when the base's edge is within `CONTROL_RANGE` (3 m) of the point, measured like any other distance with the objective as a base of no size. `controller(a, b)` gives the player with more models counting, or `None` on equal counts.
 
 ### `rules::turn`
 
@@ -44,8 +45,9 @@ A match is a state machine that changes only through validated orders (ADR 0011)
 - Deployment: players alternate placing one whole unit, the roll's winner first; once a player has placed all their units, the other places the rest. `Order::Place { player, unit, positions }` gives one `Position` per model, in the unit's model order. Every model's base must lie inside the player's zone, overlap no placed base and keep the unit in one group; everything is checked before anything changes. Round 1 starts, with the roll's winner taking the first turn, in the same `apply` call that places the last unit. During deployment `turn()` is `None`, `round()` is 0 and any other order is rejected with `NotDuringDeployment`; afterwards a `Place` is rejected with `OnlyDuringDeployment`.
 - `Unit::name()`, `Unit::placed()` and `Unit::models()`: each `Model` has its `profile()`, current `health()`, which starts at the profile's full Health, and `position()`, `None` until its unit is placed.
 - `Match::apply(Order, &mut impl Dice) -> Result<Vec<Event>, OrderError>`: applies one player's order. An `Order` is `Place { player, unit, positions }`, `Act { player, unit, action }`, `EndActivation { player }` or `Pass { player }`. The returned events include any automatic passes, round ends and the match end that follow, so the match is always waiting for a player's order or over. A rejected order returns an `OrderError` and changes nothing: `MatchOver`, `NotYourTurn`, `UnitNotEligible`, `ActivationInProgress`, `NoActivation`, `ActionNotAvailable`, and for deployment `NotDuringDeployment`, `OnlyDuringDeployment`, `NotYourPlacement`, `NotYourUnit`, `UnitAlreadyPlaced`, `WrongModelCount`, `OffBattlefield(ModelId)`, `OutsideZone(ModelId)`, `Overlap(ModelId, ModelId)` and `UnitSpread`. A `ModelId { unit, model }` names a model by its unit and its place in the unit, counting from 0.
-- Read-only queries, which take no dice: `battlefield()`, `placing()` (whose placement it is, `None` after deployment), `unplaced_units(player)`, `eligible_units(player)`, `actions_for(unit)`, `turn()` (`None` during deployment and once the match is over), `round()`, `first_player()`, `active_unit()`, `result()`, `units()` and `unit(id)`.
-- `Event`: the first-player roll (each attempt), deployment started (who places first), unit placed (with its positions), deployment ended, round started, turn started, unit activated, action taken, unit destroyed, activation ended, passed (chosen or automatic), round ended and match ended with its `MatchResult` (`winner: Option<Player>`).
+- Read-only queries, which take no dice: `battlefield()`, `placing()` (whose placement it is, `None` after deployment), `unplaced_units(player)`, `eligible_units(player)`, `actions_for(unit)`, `turn()` (`None` during deployment and once the match is over), `round()`, `first_player()`, `active_unit()`, `result()`, `scores()`, `units()` and `unit(id)`.
+- Scoring: when a round ends on a battlefield, each objective goes to the player with more models counting toward it (placed, not destroyed, within the control range), decided only from where models stand at that moment, and each player scores 1 point per objective they control. `scores()` is `[a, b]`, both starting at 0. After the last round the higher score wins and equal scores mean no winner. Wiping out a side still ends the match at once, with no scoring for that round. A match set up with `Match::new` has no battlefield, so it is never scored and always ends its last round with no winner.
+- `Event`: the first-player roll (each attempt), deployment started (who places first), unit placed (with its positions), deployment ended, round started, turn started, unit activated, action taken, unit destroyed, activation ended, passed (chosen or automatic), round ended, round scored (`RoundScored { round, control, scores }`: each objective's `ObjectiveId` with its controller or `None`, then both scores; it comes right after the round ended and before the next round starts or the match ends) and match ended with its `MatchResult` (`winner: Option<Player>`).
 - `MatchSettings { rounds }` defaults to `DEFAULT_ROUNDS` (5). `Player` is `A` or `B`.
 - `Action` has no variants yet: movement, shooting and close combat add them. Until then a player can only pass. The crate's own tests use a test-only stand-in action.
 
@@ -109,9 +111,9 @@ Deploying on a battlefield:
 
 ```rust
 use rules::army::{Army, ModelProfile, UnitProfile};
-use rules::battlefield::{Battlefield, Position, Tenths, Zone};
+use rules::battlefield::{Battlefield, Objective, Position, Tenths, Zone};
 use rules::dice::SeededDice;
-use rules::turn::{Match, MatchSettings, ModelId, Order, OrderError, Player, UnitId};
+use rules::turn::{Event, Match, MatchResult, MatchSettings, ModelId, Order, OrderError, Player, UnitId};
 
 let field = Battlefield::new(
     "Test Field",
@@ -120,6 +122,8 @@ let field = Battlefield::new(
     Zone::new(Position::new(0, 0), Position::new(600, 120)),
     Zone::new(Position::new(0, 320), Position::new(600, 440)),
 )
+.unwrap()
+.with_objectives(vec![Objective::new("North", Position::new(100, 60))])
 .unwrap();
 let trooper = ModelProfile::new(4, 4, None, 1, Tenths::meters(1), vec![]).unwrap();
 let army = Army::new("Example", vec![UnitProfile::new("Pair", vec![trooper; 2]).unwrap()]).unwrap();
@@ -148,6 +152,16 @@ game.apply(row(second, y(second)), &mut dice).unwrap();
 
 // The last placement starts round 1, and the roll's winner goes first.
 assert_eq!((game.round(), game.turn()), (1, Some(first)));
+
+// Player A's pair stands 1 m from North, so it scores 1 point a round
+// and wins on score after round 5.
+let mut log = Vec::new();
+while let Some(player) = game.turn() {
+    log.extend(game.apply(Order::Pass { player }, &mut dice).unwrap());
+}
+assert_eq!(game.scores(), [5, 0]);
+assert!(matches!(log[log.len() - 2], Event::RoundScored { round: 5, scores: [5, 0], .. }));
+assert_eq!(game.result(), Some(MatchResult { winner: Some(Player::A) }));
 ```
 
 ## Checks

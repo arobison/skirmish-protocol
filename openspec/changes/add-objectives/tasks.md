@@ -14,8 +14,8 @@
 
 - [x] 3.1 Score in `end_round` and emit `RoundScored`; verify with tests for "Split control", "Scores add up", "Nothing controlled", "Left before the round ended", "Held last round, lost this round", "Report order" and "No scoring when a side is wiped out"
 - [ ] 3.2 Decide the winner by score at the last round, add scores to `MatchResult`, and move the old no-winner test to equal scores; verify with tests for "Higher score wins", "Equal scores", "Last round decides it" and "Wipeout beats score"
-- [ ] 3.3 Extend the random-order property test to score every round and check scores never fall and the winner matches the scores; verify every match still ends and replays exactly
-- [ ] 3.4 Document objectives, scoring and the map format change in `crates/rules/README.md` and `crates/content/README.md`; verify `cargo test --workspace`, clippy, the wasm builds of `rules` and `content`, and `scripts/fitness/rules-crate-purity.sh` pass
+- [x] 3.3 Extend the random-order property test to score every round and check scores never fall and the winner matches the scores; verify every match still ends and replays exactly
+- [x] 3.4 Document objectives, scoring and the map format change in `crates/rules/README.md` and `crates/content/README.md`; verify `cargo test --workspace`, clippy, the wasm builds of `rules` and `content`, and `scripts/fitness/rules-crate-purity.sh` pass
 
 ## Workflow follow-up
 
