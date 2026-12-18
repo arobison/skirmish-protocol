@@ -1,0 +1,50 @@
+# Test Faction B: placeholder for tests, not real content.
+name = "Test Faction B"
+
+[weapons.Carbine]
+attacks = 1
+accuracy = 3
+power = 3
+penetration = 0
+damage = 1
+
+[weapons."Heavy Cannon"]
+attacks = 1
+accuracy = 5
+power = 8
+penetration = 3
+damage = 3
+
+[[units]]
+name = "Scouts"
+
+  [[units.models]]
+  count = 3
+  resilience = 3
+  armor = 5
+  health = 1
+  weapons = ["Carbine"]
+
+[[units]]
+name = "Swarm"
+
+  [[units.models]]          # ten identical models in one entry
+  count = 10
+  resilience = 3
+  armor = 6
+  health = 1
+  weapons = ["Carbine"]
+
+[[units]]
+name = "Gun Crew"
+
+  [[units.models]]          # model entry 1: the gun
+  resilience = 6
+  armor = 3
+  health = 4
+  weapons = ["Heavy Cannon"]
+
+  [[units.models]]          # model entry 2: a spotter with no count and no weapons
+  resilience = 3
+  armor = 5
+  health = 1

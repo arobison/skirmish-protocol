@@ -2,7 +2,7 @@
 
 The game's rules core: a pure, integer-only Rust library with no I/O, networking or rendering. It runs natively on the authoritative server and as WebAssembly in the browser, and both compute identical results from the same inputs and dice seed.
 
-This crate implements the OpenSpec changes `add-attack-resolution` (capabilities `dice` and `attack-resolution`) and `add-turn-sequence` (capability `turn-sequence`).
+This crate implements the OpenSpec changes `add-attack-resolution` (capabilities `dice` and `attack-resolution`), `add-turn-sequence` (capability `turn-sequence`) and the rules half of `add-army-data` (capability `army-data`; faction files are parsed by `crates/content`).
 
 ## Public API
 
@@ -20,11 +20,18 @@ This crate implements the OpenSpec changes `add-attack-resolution` (capabilities
 - `InvalidInput`: returned, with no dice rolled, when an input is out of range. Its message names the bad input.
 - Helpers: `harm_needed(power, resilience)`, `save_needed(armor, penetration, ward)` and `net_modifier(modifiers)`.
 
+### `rules::army`
+
+- `WeaponProfile` (name, Attacks, Accuracy, Power, Penetration, Damage), `ModelProfile` (Resilience, Armor, optional Ward, Health, weapons), `UnitProfile` (name, one `ModelProfile` per model) and `Army` (faction name, units). Each constructor returns `Result<_, InvalidStat>` and fields are read through getters, so a profile that exists always holds values the rules accept. Units need at least one model and armies at least one unit.
+- `Stat`: each stat's range (`min()`, `max()`, `accepts(value)`, `check(value)`), built on `TARGET_NUMBER_MIN`/`TARGET_NUMBER_MAX` (2+ to 6+), `AT_LEAST_ONE_MIN` and `PENETRATION_MIN`. Attack resolution validates against the same `Stat` ranges, so a loaded army can never cause a rejected attack.
+
 ### `rules::turn`
 
 A match is a state machine that changes only through validated orders (ADR 0011).
 
 - `Match::new(MatchSettings, &[UnitSetup], &mut impl Dice) -> Result<(Match, Vec<Event>), SetupError>`: refuses a round count below 1 or a player with no units before rolling anything, then makes the first-player roll (rolling again on ties) and starts round 1. Unit ids (`UnitId`) are positions in the unit list.
+- `Match::from_armies(MatchSettings, &Army, &Army, &mut impl Dice)`: the same as `Match::new` with player A's units from the first army, in order, then player B's from the second. Both may be the same army (a mirror match). `UnitSetup::from_profile(owner, &UnitProfile)` builds one such unit; `UnitSetup::new(owner)` makes a unit with no name and no models.
+- `Unit::name()` and `Unit::models()`: each `Model` has its `profile()` and current `health()`, which starts at the profile's full Health.
 - `Match::apply(Order, &mut impl Dice) -> Result<Vec<Event>, OrderError>`: applies one player's order. An `Order` is `Act { player, unit, action }`, `EndActivation { player }` or `Pass { player }`. The returned events include any automatic passes, round ends and the match end that follow, so the match is always waiting for a player's order or over. A rejected order returns an `OrderError` (`MatchOver`, `NotYourTurn`, `UnitNotEligible`, `ActivationInProgress`, `NoActivation`, `ActionNotAvailable`) and changes nothing.
 - Read-only queries, which take no dice: `eligible_units(player)`, `actions_for(unit)`, `turn()` (`None` once the match is over), `round()`, `first_player()`, `active_unit()`, `result()`, `units()` and `unit(id)`.
 - `Event`: the first-player roll (each attempt), round started, turn started, unit activated, action taken, unit destroyed, activation ended, passed (chosen or automatic), round ended and match ended with its `MatchResult` (`winner: Option<Player>`).

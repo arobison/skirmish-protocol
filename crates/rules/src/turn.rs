@@ -11,6 +11,7 @@
 
 use std::fmt;
 
+use crate::army::{Army, ModelProfile, UnitProfile};
 use crate::dice::Dice;
 
 #[cfg(test)]
@@ -59,22 +60,60 @@ impl fmt::Display for UnitId {
 }
 
 /// A unit as it enters a match.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct UnitSetup {
     /// The player the unit belongs to.
     pub owner: Player,
+    /// The unit's name and models, if it was set up from a profile.
+    profile: Option<UnitProfile>,
     #[cfg(test)]
     test_budget: TestBudget,
 }
 
 impl UnitSetup {
-    /// A unit belonging to `owner`.
+    /// A unit belonging to `owner`, with no name and no models.
     pub fn new(owner: Player) -> Self {
         Self {
             owner,
+            profile: None,
             #[cfg(test)]
             test_budget: TestBudget::default(),
         }
+    }
+
+    /// A unit belonging to `owner`, with the name and models of `profile`.
+    pub fn from_profile(owner: Player, profile: &UnitProfile) -> Self {
+        Self {
+            profile: Some(profile.clone()),
+            ..Self::new(owner)
+        }
+    }
+}
+
+/// A model in a match: its profile and its current Health.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Model {
+    profile: ModelProfile,
+    health: i32,
+}
+
+impl Model {
+    /// A model at the full Health its profile gives.
+    fn new(profile: &ModelProfile) -> Self {
+        Self {
+            health: profile.health(),
+            profile: profile.clone(),
+        }
+    }
+
+    /// The model's stat line and weapons.
+    pub fn profile(&self) -> &ModelProfile {
+        &self.profile
+    }
+
+    /// The model's current Health.
+    pub fn health(&self) -> i32 {
+        self.health
     }
 }
 
@@ -83,6 +122,8 @@ impl UnitSetup {
 pub struct Unit {
     id: UnitId,
     owner: Player,
+    name: String,
+    models: Vec<Model>,
     destroyed: bool,
     activated_this_round: bool,
     #[cfg(test)]
@@ -100,6 +141,17 @@ impl Unit {
     /// The player the unit belongs to.
     pub fn owner(&self) -> Player {
         self.owner
+    }
+
+    /// The unit's name, or `""` for a unit set up without a profile.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The unit's models in order, or none for a unit set up without a
+    /// profile.
+    pub fn models(&self) -> &[Model] {
+        &self.models
     }
 
     /// Whether the unit has been destroyed.
@@ -319,6 +371,16 @@ impl Match {
             .map(|(i, setup)| Unit {
                 id: UnitId(i as u32),
                 owner: setup.owner,
+                name: setup
+                    .profile
+                    .as_ref()
+                    .map_or_else(String::new, |p| p.name().to_owned()),
+                models: setup
+                    .profile
+                    .iter()
+                    .flat_map(|p| p.models())
+                    .map(Model::new)
+                    .collect(),
                 destroyed: false,
                 activated_this_round: false,
                 #[cfg(test)]
@@ -343,6 +405,27 @@ impl Match {
         });
         game.start_turn(first_player, &mut events);
         Ok((game, events))
+    }
+
+    /// Sets up a match between two armies, which may be the same army:
+    /// player A gets `a`'s units in order, then player B gets `b`'s, so unit
+    /// ids follow that order. Every model starts at full Health. Otherwise
+    /// the same as [`Match::new`].
+    pub fn from_armies(
+        settings: MatchSettings,
+        a: &Army,
+        b: &Army,
+        dice: &mut impl Dice,
+    ) -> Result<(Self, Vec<Event>), SetupError> {
+        let units: Vec<UnitSetup> = [(Player::A, a), (Player::B, b)]
+            .into_iter()
+            .flat_map(|(owner, army)| {
+                army.units()
+                    .iter()
+                    .map(move |unit| UnitSetup::from_profile(owner, unit))
+            })
+            .collect();
+        Self::new(settings, &units, dice)
     }
 
     /// The match settings.
@@ -636,11 +719,11 @@ impl UnitSetup {
     /// A test unit with `actions` test actions per round.
     pub(crate) fn with_test_actions(owner: Player, actions: u32, can_destroy: bool) -> Self {
         Self {
-            owner,
             test_budget: TestBudget {
                 actions,
                 can_destroy,
             },
+            ..Self::new(owner)
         }
     }
 }

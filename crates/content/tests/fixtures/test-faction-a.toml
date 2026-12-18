@@ -1,0 +1,50 @@
+# Test Faction A: placeholder for tests, not real content.
+name = "Test Faction A"
+
+[weapons.Rifle]
+attacks = 2
+accuracy = 4      # 4 means 4+
+power = 4
+penetration = 0
+damage = 1
+
+[weapons.Pistol]
+attacks = 1
+accuracy = 3
+power = 4
+penetration = 0
+damage = 1
+
+[weapons.Blade]
+attacks = 3
+accuracy = 3
+power = 4
+penetration = 1
+damage = 1
+
+[[units]]
+name = "Line Squad"
+
+  [[units.models]]          # model entry 1: five troopers
+  count = 5
+  resilience = 4
+  armor = 4
+  health = 1
+  weapons = ["Rifle"]
+
+[[units]]
+name = "Command Team"
+
+  [[units.models]]          # model entry 1: the leader
+  resilience = 4
+  armor = 3
+  ward = 5
+  health = 3
+  weapons = ["Pistol", "Blade"]
+
+  [[units.models]]          # model entry 2: two troopers
+  count = 2
+  resilience = 4
+  armor = 4
+  health = 1
+  weapons = ["Rifle"]

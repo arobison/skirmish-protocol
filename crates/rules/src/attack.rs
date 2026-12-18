@@ -5,6 +5,7 @@
 
 use std::fmt;
 
+use crate::army::Stat;
 use crate::dice::{Dice, Roll};
 
 /// The weapon used by every attacking model.
@@ -167,46 +168,49 @@ impl AttackResult {
     }
 }
 
-fn valid_target_number(n: i32) -> bool {
-    (2..=6).contains(&n)
-}
-
+/// Checks every input against the ranges in [`Stat`], which the army
+/// profiles share, so the two can't drift apart.
 fn validate(attack: &Attack) -> Result<(), InvalidInput> {
     let w = &attack.weapon;
     let t = &attack.target;
-    if attack.attacking_models < 1 {
+    if !Stat::Count.accepts(attack.attacking_models) {
         return Err(InvalidInput::AttackingModels(attack.attacking_models));
     }
-    if w.attacks < 1 {
+    if !Stat::Attacks.accepts(w.attacks) {
         return Err(InvalidInput::Attacks(w.attacks));
     }
-    if !valid_target_number(w.accuracy) {
+    if !Stat::Accuracy.accepts(w.accuracy) {
         return Err(InvalidInput::Accuracy(w.accuracy));
     }
-    if w.power < 1 {
+    if !Stat::Power.accepts(w.power) {
         return Err(InvalidInput::Power(w.power));
     }
-    if w.penetration < 0 {
+    if !Stat::Penetration.accepts(w.penetration) {
         return Err(InvalidInput::Penetration(w.penetration));
     }
-    if w.damage < 1 {
+    if !Stat::Damage.accepts(w.damage) {
         return Err(InvalidInput::Damage(w.damage));
     }
-    if t.resilience < 1 {
+    if !Stat::Resilience.accepts(t.resilience) {
         return Err(InvalidInput::Resilience(t.resilience));
     }
-    if !valid_target_number(t.armor) {
+    if !Stat::Armor.accepts(t.armor) {
         return Err(InvalidInput::Armor(t.armor));
     }
     if let Some(ward) = t.ward
-        && !valid_target_number(ward)
+        && !Stat::Ward.accepts(ward)
     {
         return Err(InvalidInput::Ward(ward));
     }
     if t.model_health.is_empty() {
         return Err(InvalidInput::TargetHasNoModels);
     }
-    if let Some((model, &health)) = t.model_health.iter().enumerate().find(|(_, h)| **h < 1) {
+    if let Some((model, &health)) = t
+        .model_health
+        .iter()
+        .enumerate()
+        .find(|(_, h)| !Stat::Health.accepts(**h))
+    {
         return Err(InvalidInput::TargetModelOutOfHealth { model, health });
     }
     Ok(())

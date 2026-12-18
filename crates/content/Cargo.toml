@@ -1,0 +1,11 @@
+[package]
+name = "content"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Reads Skirmish Protocol faction files (TOML) into rules-crate armies."
+
+[dependencies]
+rules = { path = "../rules" }
+toml = "1"
