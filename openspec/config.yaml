@@ -42,6 +42,7 @@ context: |
   - Line of sight: a clear line from a model's eye to at least one sight point of a target model
   - Cover: a visible target model with at least one sight line blocked by terrain; -1 to hit
   - High ground: the shooter's base stands at least 2 m above the target's; +1 to hit
+  - Climb: the height a path leg goes up and down over terrain; it counts toward the model's Move
 
   Before proposing, read docs/vision.md (pillars, non-goals) and the GitHub issue
   for the intent; the ranked backlog is the sub-issue order of the milestone issue

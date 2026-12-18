@@ -3,7 +3,7 @@
 - Status: Proposed
 - Date: 2026-12-18
 - Decided by: Austin (free movement and meters chosen in explore on 2026-12-17 PT; merging the `add-battlefield` spec PR accepts it, per ADR 0008)
-- Amended by: 0017 (path length)
+- Amended by: 0017 (path length), 0021 (3D distance between models)
 - Source: `add-battlefield` design.md
 - Enforced by: `scripts/fitness/rules-crate-purity.sh` (no floats in the rules crate); review
 
