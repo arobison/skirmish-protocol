@@ -178,6 +178,86 @@ impl Footprint {
     }
 }
 
+/// Whether `a` or `b` is nearer to `from`, measured edge to edge with the
+/// height gap as [`Footprint::within`] measures it, compared exactly with
+/// no rounding (ADR 0016). `Less` means `a` is nearer.
+///
+/// Each squared distance is `P + Q·√D` in half-tenths, so the comparison is
+/// the sign of `c + u·√m + v·√n`, found by squaring with care. Exact for
+/// bases on a battlefield up to 1000 m across.
+pub fn compare_nearness(from: Footprint, a: Footprint, b: Footprint) -> Ordering {
+    let (pa, qa, da) = squared_gap_terms(from, a);
+    let (pb, qb, db) = squared_gap_terms(from, b);
+    sign_of_two_roots(pa - pb, qa, da, -qb, db)
+}
+
+/// The squared distance between two bases as `P + Q·√D`, in half-tenths.
+fn squared_gap_terms(x: Footprint, y: Footprint) -> (i128, i128, i128) {
+    let d = x.center_distance_squared(y);
+    let r = x.radii(y);
+    let dz = i128::from(x.elevation.halves()) - i128::from(y.elevation.halves());
+    if d <= r * r {
+        // Touching or overlapping in plan: only the height gap is left.
+        (dz * dz, 0, 0)
+    } else {
+        // (√d - r)² + dz² = d + r² + dz² - 2r√d.
+        (d + r * r + dz * dz, -2 * r, d)
+    }
+}
+
+/// The sign of `e + t·√k`, for `k >= 0`.
+fn sign_of_root_sum(e: i128, t: i128, k: i128) -> Ordering {
+    let root_sign = if k == 0 { Ordering::Equal } else { t.cmp(&0) };
+    let e_sign = e.cmp(&0);
+    if root_sign == Ordering::Equal || root_sign == e_sign {
+        return if e_sign == Ordering::Equal {
+            root_sign
+        } else {
+            e_sign
+        };
+    }
+    if e_sign == Ordering::Equal {
+        return root_sign;
+    }
+    // Opposite signs: the larger magnitude wins. Compare e² with t²·k.
+    let e2 = wide_mul(e.unsigned_abs(), e.unsigned_abs());
+    let t2k = wide_mul(t.unsigned_abs() * t.unsigned_abs(), k as u128);
+    match e2.cmp(&t2k) {
+        Ordering::Greater => e_sign,
+        Ordering::Less => root_sign,
+        Ordering::Equal => Ordering::Equal,
+    }
+}
+
+/// The sign of `c + u·√m + v·√n`, for `m, n >= 0`.
+fn sign_of_two_roots(c: i128, u: i128, m: i128, v: i128, n: i128) -> Ordering {
+    // The sign of w = u·√m + v·√n.
+    let w_sign = match (sign_of_root_sum(0, u, m), sign_of_root_sum(0, v, n)) {
+        (Ordering::Equal, s) | (s, Ordering::Equal) => s,
+        (s, t) if s == t => s,
+        (s, _) => match (u * u * m).cmp(&(v * v * n)) {
+            Ordering::Greater => s,
+            Ordering::Less => s.reverse(),
+            Ordering::Equal => Ordering::Equal,
+        },
+    };
+    let c_sign = c.cmp(&0);
+    if w_sign == Ordering::Equal || c_sign == Ordering::Equal || w_sign == c_sign {
+        return if c_sign == Ordering::Equal {
+            w_sign
+        } else {
+            c_sign
+        };
+    }
+    // Opposite signs: compare c² with w² = u²m + v²n + 2uv·√(mn).
+    let bigger = sign_of_root_sum(c * c - u * u * m - v * v * n, -2 * u * v, m * n);
+    match bigger {
+        Ordering::Greater => c_sign,
+        Ordering::Less => w_sign,
+        Ordering::Equal => Ordering::Equal,
+    }
+}
+
 /// The distance between two bases, counting the height gap, rounded down
 /// to a tenth: 0 if they touch or overlap at the same elevation. For
 /// showing to players only: rules decisions use [`Footprint::within`],
@@ -1206,5 +1286,54 @@ mod tests {
         assert_eq!(Tenths(600).to_string(), "60.0 m");
         assert_eq!(Tenths(5).to_string(), "0.5 m");
         assert_eq!(Tenths(-12).to_string(), "-1.2 m");
+    }
+}
+
+#[cfg(test)]
+mod nearness_tests {
+    use super::*;
+    use crate::dice::{Dice, SeededDice};
+
+    fn random_footprint(dice: &mut SeededDice) -> Footprint {
+        let mut n =
+            |max: i32| (0..4).fold(0, |acc, _| acc * 6 + i32::from(dice.roll_d6()) - 1) % max;
+        Footprint::new(Position::new(n(600), n(440)), Tenths(1 + n(30))).raised(Tenths(n(4) * 10))
+    }
+
+    #[test]
+    fn nearness_agrees_with_rounded_distance() {
+        // Distances rounded down to a tenth that differ order the bases the
+        // same way as the exact comparison.
+        let mut dice = SeededDice::new(11);
+        let mut checked = 0;
+        for _ in 0..20_000 {
+            let from = random_footprint(&mut dice);
+            let (a, b) = (random_footprint(&mut dice), random_footprint(&mut dice));
+            let (da, db) = (distance(from, a), distance(from, b));
+            if da != db {
+                checked += 1;
+                assert_eq!(
+                    compare_nearness(from, a, b),
+                    da.cmp(&db),
+                    "{from:?} {a:?} {b:?}"
+                );
+                assert_eq!(compare_nearness(from, b, a), db.cmp(&da));
+            }
+            assert_eq!(compare_nearness(from, a, a), Ordering::Equal);
+        }
+        assert!(checked > 15_000, "only {checked} pairs checked");
+    }
+
+    #[test]
+    fn equal_distances_in_different_directions_tie() {
+        let from = Footprint::new(Position::new(100, 100), Tenths(10));
+        let east = Footprint::new(Position::new(130, 100), Tenths(10));
+        let north = Footprint::new(Position::new(100, 130), Tenths(10));
+        let diagonal = Footprint::new(Position::new(118, 124), Tenths(10));
+        assert_eq!(compare_nearness(from, east, north), Ordering::Equal);
+        assert_eq!(compare_nearness(from, east, diagonal), Ordering::Equal);
+        // A bigger base farther away, with the same gap.
+        let big = Footprint::new(Position::new(140, 100), Tenths(30));
+        assert_eq!(compare_nearness(from, east, big), Ordering::Equal);
     }
 }
