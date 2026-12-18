@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Renderer spike: Bevy</title>
+<meta name="claude:search" content="A throwaway renderer spike drawing a tabletop battlefield in 3D with Bevy: a green table, blue and red deployment zones, grey terrain blocks and cylinders for models. Drag to orbit, scroll to zoom, click a model and hover another to see the distance.">
+<style>
+  html, body { margin: 0; height: 100%; background: #14171c; overflow: hidden; font: 14px system-ui, sans-serif; }
+  #bevy { width: 100vw; height: 100vh; display: block; }
+  #hud { position: fixed; top: 12px; left: 12px; padding: 10px 14px; background: rgba(10,12,16,.8);
+         color: #e8e8e8; border-radius: 6px; max-width: 360px; line-height: 1.5; pointer-events: none; }
+  #help { position: fixed; bottom: 12px; left: 12px; color: #9aa; font-size: 12px; }
+</style>
+</head>
+<body>
+<canvas id="bevy"></canvas>
+<div id="hud">Loading…</div>
+<div id="help">Drag: orbit · Right-drag: pan · Wheel: zoom · T: top-down · Click a model, hover another for distance</div>
+<script type="module">
+  import init from "./spike-bevy.js";
+  init().catch((e) => { if (!String(e).includes("Using exceptions for control flow")) throw e; });
+</script>
+</body>
+</html>

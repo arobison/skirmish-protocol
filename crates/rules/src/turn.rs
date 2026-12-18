@@ -19,6 +19,7 @@ use crate::battlefield::{
     path_length, unit_is_spread_legally,
 };
 use crate::dice::Dice;
+use crate::sight::{self, Cylinder, SightReport};
 
 #[cfg(test)]
 mod deployment_tests;
@@ -28,6 +29,8 @@ mod movement_tests;
 mod objective_tests;
 #[cfg(test)]
 mod random_play;
+#[cfg(test)]
+mod sight_tests;
 
 /// The number of rounds in a match unless its settings say otherwise.
 ///
@@ -141,16 +144,25 @@ pub struct Model {
     profile: ModelProfile,
     health: i32,
     position: Option<Position>,
+    elevation: Tenths,
 }
 
 impl Model {
-    /// A model at the full Health its profile gives, not yet placed.
+    /// A model at the full Health its profile gives, not yet placed, on
+    /// the ground.
     fn new(profile: &ModelProfile) -> Self {
         Self {
             health: profile.health(),
             profile: profile.clone(),
             position: None,
+            elevation: Tenths(0),
         }
+    }
+
+    /// How high above the ground the bottom of the model's base stands.
+    /// Always 0 until a rule lets models climb (spec: `line-of-sight`).
+    pub fn elevation(&self) -> Tenths {
+        self.elevation
     }
 
     /// Where the center of the model's base stands, or `None` before its
@@ -717,6 +729,66 @@ impl Match {
     /// The unit with this id, if there is one.
     pub fn unit(&self, id: UnitId) -> Option<&Unit> {
         self.units.get(id.0 as usize)
+    }
+
+    /// What `shooter` can see of `target` (spec: `line-of-sight`): the five
+    /// sight lines, each clear, blocked by terrain or blocked only by
+    /// models, and whether the target is visible, in cover, and whether
+    /// the shooter is on high ground. Every terrain piece and every model
+    /// on the battlefield blocks sight, except the shooter, the target and
+    /// the other models of the shooter's unit.
+    ///
+    /// `None` if either model does not exist, is not on the battlefield
+    /// (unplaced or destroyed), or both are the same model. Asking changes
+    /// nothing (ADR 0011).
+    pub fn sight(&self, shooter: ModelId, target: ModelId) -> Option<SightReport> {
+        self.sight_counting(shooter, target)
+            .map(|(report, _)| report)
+    }
+
+    /// [`Match::sight`], with how many solids it tested.
+    fn sight_counting(&self, shooter: ModelId, target: ModelId) -> Option<(SightReport, u64)> {
+        if shooter == target {
+            return None;
+        }
+        let shooter_solid = self.solid(shooter)?;
+        let target_solid = self.solid(target)?;
+        let blockers: Vec<Cylinder> = self
+            .units
+            .iter()
+            .filter(|u| u.id != shooter.unit)
+            .flat_map(|u| {
+                (0..u.models.len() as u32).map(move |model| ModelId { unit: u.id, model })
+            })
+            .filter(|&id| id != target)
+            .filter_map(|id| self.solid(id))
+            .collect();
+        let terrain = self
+            .battlefield
+            .as_ref()
+            .map_or(&[][..], Battlefield::terrain);
+        Some(sight::check(
+            shooter_solid,
+            target_solid,
+            terrain,
+            &blockers,
+        ))
+    }
+
+    /// The cylinder a model takes up for sight, if it stands on the
+    /// battlefield: placed, its unit not destroyed, and Health left.
+    fn solid(&self, id: ModelId) -> Option<Cylinder> {
+        let unit = self.unit(id.unit).filter(|u| !u.destroyed)?;
+        let model = unit
+            .models
+            .get(id.model as usize)
+            .filter(|m| m.health > 0)?;
+        Some(Cylinder {
+            center: model.position?,
+            base: model.profile.base(),
+            elevation: model.elevation,
+            height: model.profile.height(),
+        })
     }
 
     /// The units `player` could activate now: their own units that are not

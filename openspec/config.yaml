@@ -35,6 +35,13 @@ context: |
   - Charge: an action that rolls 2 dice to move models into reach of one enemy unit, then fights it
   - Fight: the active unit's models within reach strike, then the opposing unit's survivors strike back
   - Withdraw: the only way out of combat; a move that ends beyond 1 m of every enemy and ends the activation
+  - Terrain piece: a solid on the battlefield from the map file, a convex outline raised to a height
+  - Height: how tall a model stands, from the bottom of its base to its top
+  - Elevation: how high above the ground the bottom of a model's base stands
+  - Sight points: the five points sight is checked to on a target model: head, chest and three base points
+  - Line of sight: a clear line from a model's eye to at least one sight point of a target model
+  - Cover: a visible target model with at least one sight line blocked by terrain; -1 to hit
+  - High ground: the shooter's base stands at least 2 m above the target's; +1 to hit
 
   Before proposing, read docs/vision.md (pillars, non-goals) and the GitHub issue
   for the intent; the ranked backlog is the sub-issue order of the milestone issue
@@ -112,11 +119,15 @@ lifecycle:
         - any check you ran failed, or verify reported a CRITICAL issue.
 
         Otherwise run `gh pr view --json mergeStateStatus -q .mergeStateStatus`.
-        Only if it prints BLOCKED (required checks still running), run exactly
-        `gh pr merge --auto --squash`. If it prints anything else, do not run
-        it: with no pending required check, gh merges at once, which this
-        action must never do. Write "Auto-merge: not turned on, merge state
-        was <state>" in the PR body instead.
+        If it prints UNKNOWN, run it once more. Then:
+        - BLOCKED (required checks still running), CLEAN, HAS_HOOKS or
+          UNSTABLE: run exactly `gh pr merge --auto --squash`. With required
+          checks still pending GitHub queues the merge; otherwise every
+          required check has already passed on this commit (main's ruleset
+          refuses the merge if not), so gh merges now. UNSTABLE only means a
+          check that main does not require is failing or still running.
+        - anything else (DIRTY, BEHIND, DRAFT, UNKNOWN): do not run it. Write
+          "Auto-merge: not turned on, merge state was <state>" in the PR body.
 
         Never run gh pr merge without --auto, and never with --admin. If the
         command is not allowed in this session, skip it and say so. Write

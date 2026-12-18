@@ -59,6 +59,7 @@ name = "Line Squad"
   health = 1
   base = 1.0
   move = 6.0
+  height = 2.0
   weapons = ["Rifle"]
 "#;
 
@@ -205,7 +206,7 @@ fn count_of_0() {
 /// `first` and a second Rifle model entry with the count line `second`.
 fn horde(first: &str, second: &str) -> String {
     let second_entry = format!(
-        "\n  [[units.models]]\n{second}  resilience = 4\n  armor = 4\n  health = 1\n  base = 1.0\n  move = 6.0\n  weapons = [\"Rifle\"]\n"
+        "\n  [[units.models]]\n{second}  resilience = 4\n  armor = 4\n  health = 1\n  base = 1.0\n  move = 6.0\n  height = 2.0\n  weapons = [\"Rifle\"]\n"
     );
     small_with("  count = 5\n", first).replace(r#"name = "Line Squad""#, r#"name = "Horde""#)
         + &second_entry
@@ -303,6 +304,7 @@ name = "Edge"
   health = 1
   base = 1.0
   move = 6.0
+  height = 2.0
   weapons = ["Sharp", "Blunt"]
 "#;
     let army = load("limits.toml", text);
@@ -355,7 +357,7 @@ fn missing_names_are_rejected() {
 
 #[test]
 fn trooper_and_vehicle_bases() {
-    let vehicle = "\n  [[units.models]]\n  resilience = 7\n  armor = 3\n  health = 6\n  base = 3.5\n  move = 6.0\n";
+    let vehicle = "\n  [[units.models]]\n  resilience = 7\n  armor = 3\n  health = 6\n  base = 3.5\n  move = 6.0\n  height = 2.0\n";
     let army = load("small.toml", &format!("{SMALL}{vehicle}"));
     let bases: Vec<Tenths> = army.units()[0].models().iter().map(|m| m.base()).collect();
     assert_eq!(
@@ -388,7 +390,7 @@ fn missing_base() {
 
 #[test]
 fn base_too_small_or_too_precise() {
-    let second = "\n  [[units.models]]\n  resilience = 4\n  armor = 4\n  health = 1\n  base = 1.25\n  move = 6.0\n";
+    let second = "\n  [[units.models]]\n  resilience = 4\n  armor = 4\n  health = 1\n  base = 1.25\n  move = 6.0\n  height = 2.0\n";
     let text = format!("{}{second}", small_with("base = 1.0", "base = 0"));
     let shown: Vec<String> = rejected(&text).iter().map(ToString::to_string).collect();
     assert_eq!(
@@ -412,7 +414,7 @@ fn base_that_is_not_a_number() {
 
 #[test]
 fn trooper_and_leader_speeds() {
-    let leader = "\n  [[units.models]]\n  resilience = 4\n  armor = 3\n  health = 3\n  base = 1.2\n  move = 7.5\n";
+    let leader = "\n  [[units.models]]\n  resilience = 4\n  armor = 3\n  health = 3\n  base = 1.2\n  move = 7.5\n  height = 2.0\n";
     let army = load("small.toml", &format!("{SMALL}{leader}"));
     let moves: Vec<Tenths> = army.units()[0]
         .models()
@@ -447,7 +449,7 @@ fn missing_move() {
 // Scenario: Move of 0 or too precise
 #[test]
 fn move_of_0_or_too_precise() {
-    let second = "\n  [[units.models]]\n  resilience = 4\n  armor = 4\n  health = 1\n  base = 1.0\n  move = 6.25\n";
+    let second = "\n  [[units.models]]\n  resilience = 4\n  armor = 4\n  health = 1\n  base = 1.0\n  move = 6.25\n  height = 2.0\n";
     let text = format!("{}{second}", small_with("move = 6.0", "move = 0"));
     let shown: Vec<String> = rejected(&text).iter().map(ToString::to_string).collect();
     assert_eq!(
@@ -455,6 +457,52 @@ fn move_of_0_or_too_precise() {
         [
             r#"test.toml: unit "Line Squad", model entry 1: Move 0.0 m is below 0.1 m"#,
             r#"test.toml: unit "Line Squad", model entry 2: Move 6.25 m has more than one decimal place"#,
+        ]
+    );
+}
+
+// --- Each model has a Height ---
+
+#[test]
+fn trooper_and_walker_heights() {
+    let walker = "\n  [[units.models]]\n  resilience = 7\n  armor = 3\n  health = 6\n  base = 3.5\n  move = 6.0\n  height = 4.5\n";
+    let army = load("small.toml", &format!("{SMALL}{walker}"));
+    let heights: Vec<Tenths> = army.units()[0]
+        .models()
+        .iter()
+        .map(|m| m.height())
+        .collect();
+    assert_eq!(
+        heights,
+        [Tenths(20); 5]
+            .into_iter()
+            .chain([Tenths(45)])
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn missing_height() {
+    let shown = one_problem(
+        &small_with("  height = 2.0\n", ""),
+        &[r#"unit "Line Squad""#, "model entry 1", "Height", "missing"],
+    );
+    assert_eq!(
+        shown,
+        r#"test.toml: unit "Line Squad", model entry 1: Height is missing"#
+    );
+}
+
+#[test]
+fn height_of_0_or_too_precise() {
+    let second = "\n  [[units.models]]\n  resilience = 4\n  armor = 4\n  health = 1\n  base = 1.0\n  move = 6.0\n  height = 2.25\n";
+    let text = format!("{}{second}", small_with("height = 2.0", "height = 0"));
+    let shown: Vec<String> = rejected(&text).iter().map(ToString::to_string).collect();
+    assert_eq!(
+        shown,
+        [
+            r#"test.toml: unit "Line Squad", model entry 1: Height 0.0 m is below 0.1 m"#,
+            r#"test.toml: unit "Line Squad", model entry 2: Height 2.25 m has more than one decimal place"#,
         ]
     );
 }
@@ -529,7 +577,7 @@ fn unit_with_no_models() {
 #[test]
 fn two_problems_in_one_file() {
     let text = format!(
-        "{}\n[[units]]\nname = \"Guards\"\n\n  [[units.models]]\n  resilience = 4\n  armor = 4\n  health = 0\n  base = 1.0\n  move = 6.0\n",
+        "{}\n[[units]]\nname = \"Guards\"\n\n  [[units.models]]\n  resilience = 4\n  armor = 4\n  health = 0\n  base = 1.0\n  move = 6.0\n  height = 2.0\n",
         small_with("accuracy = 4", "accuracy = 7")
     );
     let shown: Vec<String> = rejected(&text).iter().map(ToString::to_string).collect();
@@ -564,7 +612,7 @@ fn malformed_file_with_other_problems_reports_only_the_line() {
 #[test]
 fn one_bad_unit_among_good_ones() {
     let text = format!(
-        "{FACTION_A}\n[[units]]\nname = \"Third\"\n\n  [[units.models]]\n  resilience = 0\n  armor = 4\n  health = 1\n  base = 1.0\n  move = 6.0\n"
+        "{FACTION_A}\n[[units]]\nname = \"Third\"\n\n  [[units.models]]\n  resilience = 0\n  armor = 4\n  health = 1\n  base = 1.0\n  move = 6.0\n  height = 2.0\n"
     );
     let problems = rejected(&text);
     assert_eq!(problems.len(), 1);

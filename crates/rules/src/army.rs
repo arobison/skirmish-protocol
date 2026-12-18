@@ -7,7 +7,7 @@
 
 use std::fmt;
 
-use crate::battlefield::{MIN_BASE, MIN_MOVE, Tenths};
+use crate::battlefield::{MIN_BASE, MIN_HEIGHT, MIN_MOVE, Tenths};
 
 /// Lowest target number a roll can need: 2 means 2+.
 pub const TARGET_NUMBER_MIN: i32 = 2;
@@ -108,6 +108,8 @@ pub enum InvalidStat {
     MoveTooSmall(Tenths),
     /// A unit has more models than [`MAX_UNIT_MODELS`]; holds its model total.
     UnitTooLarge(usize),
+    /// A Height is below [`MIN_HEIGHT`].
+    HeightTooSmall(Tenths),
 }
 
 impl fmt::Display for InvalidStat {
@@ -130,6 +132,7 @@ impl fmt::Display for InvalidStat {
                     "the unit has {models} models, more than {MAX_UNIT_MODELS}"
                 )
             }
+            Self::HeightTooSmall(height) => write!(f, "Height {height} is below {MIN_HEIGHT}"),
         }
     }
 }
@@ -198,7 +201,7 @@ impl WeaponProfile {
     }
 }
 
-/// One model's stat line, base and weapons.
+/// One model's stat line, base, Height and weapons.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ModelProfile {
     resilience: i32,
@@ -207,6 +210,7 @@ pub struct ModelProfile {
     health: i32,
     base: Tenths,
     move_distance: Tenths,
+    height: Tenths,
     weapons: Vec<WeaponProfile>,
 }
 
@@ -214,7 +218,8 @@ impl ModelProfile {
     /// A model, if every value is in range. Armor and Ward are target
     /// numbers: 3 means 3+. `base` is the diameter of its round base, at
     /// least [`MIN_BASE`]. `move_distance` is its Move, at least
-    /// [`MIN_MOVE`].
+    /// [`MIN_MOVE`]. `height` is its Height, at least [`MIN_HEIGHT`].
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         resilience: i32,
         armor: i32,
@@ -222,6 +227,7 @@ impl ModelProfile {
         health: i32,
         base: Tenths,
         move_distance: Tenths,
+        height: Tenths,
         weapons: Vec<WeaponProfile>,
     ) -> Result<Self, InvalidStat> {
         let resilience = Stat::Resilience.check(resilience)?;
@@ -234,6 +240,9 @@ impl ModelProfile {
         if move_distance < MIN_MOVE {
             return Err(InvalidStat::MoveTooSmall(move_distance));
         }
+        if height < MIN_HEIGHT {
+            return Err(InvalidStat::HeightTooSmall(height));
+        }
         Ok(Self {
             resilience,
             armor,
@@ -241,8 +250,14 @@ impl ModelProfile {
             health,
             base,
             move_distance,
+            height,
             weapons,
         })
+    }
+
+    /// How tall the model stands, from the bottom of its base to its top.
+    pub fn height(&self) -> Tenths {
+        self.height
     }
 
     /// The diameter of the model's round base.
@@ -365,7 +380,17 @@ mod tests {
     }
 
     fn trooper() -> ModelProfile {
-        ModelProfile::new(4, 4, None, 1, Tenths(10), Tenths(60), vec![rifle()]).unwrap()
+        ModelProfile::new(
+            4,
+            4,
+            None,
+            1,
+            Tenths(10),
+            Tenths(60),
+            Tenths(20),
+            vec![rifle()],
+        )
+        .unwrap()
     }
 
     fn leader() -> ModelProfile {
@@ -378,6 +403,7 @@ mod tests {
             3,
             Tenths(12),
             Tenths(60),
+            Tenths(20),
             vec![pistol, blade],
         )
         .unwrap()
@@ -501,8 +527,17 @@ mod tests {
         assert_eq!(sharp.accuracy(), 2);
         assert_eq!(sharp.penetration(), 0);
         assert_eq!(blunt.accuracy(), 6);
-        let model = ModelProfile::new(1, 6, Some(2), 1, Tenths(10), Tenths(60), vec![sharp, blunt])
-            .unwrap();
+        let model = ModelProfile::new(
+            1,
+            6,
+            Some(2),
+            1,
+            Tenths(10),
+            Tenths(60),
+            Tenths(20),
+            vec![sharp, blunt],
+        )
+        .unwrap();
         assert_eq!(model.armor(), 6);
         assert_eq!(model.ward(), Some(2));
         assert_eq!(model.health(), 1);
@@ -519,7 +554,8 @@ mod tests {
         assert_eq!(w(1, 4, 4, -1, 1), out_of_range(Stat::Penetration, -1));
         assert_eq!(w(1, 4, 4, 0, 0), out_of_range(Stat::Damage, 0));
         let m = |r, a, ward, h| {
-            ModelProfile::new(r, a, ward, h, Tenths(10), Tenths(60), vec![]).unwrap_err()
+            ModelProfile::new(r, a, ward, h, Tenths(10), Tenths(60), Tenths(20), vec![])
+                .unwrap_err()
         };
         assert_eq!(m(0, 4, None, 1), out_of_range(Stat::Resilience, 0));
         assert_eq!(m(4, 1, None, 1), out_of_range(Stat::Armor, 1));
@@ -532,7 +568,8 @@ mod tests {
 
     #[test]
     fn bases_below_a_tenth_are_rejected() {
-        let model = |base| ModelProfile::new(4, 4, None, 1, Tenths(base), Tenths(60), vec![]);
+        let model =
+            |base| ModelProfile::new(4, 4, None, 1, Tenths(base), Tenths(60), Tenths(20), vec![]);
         assert_eq!(model(1).unwrap().base(), Tenths(1));
         assert_eq!(model(35).unwrap().base(), Tenths(35));
         assert_eq!(model(0), Err(InvalidStat::BaseTooSmall(Tenths(0))));
@@ -545,13 +582,25 @@ mod tests {
 
     #[test]
     fn moves_below_a_tenth_are_rejected() {
-        let model = |m| ModelProfile::new(4, 4, None, 1, Tenths(10), Tenths(m), vec![]);
+        let model = |m| ModelProfile::new(4, 4, None, 1, Tenths(10), Tenths(m), Tenths(20), vec![]);
         assert_eq!(model(1).unwrap().move_distance(), Tenths(1));
         assert_eq!(model(75).unwrap().move_distance(), Tenths(75));
         assert_eq!(model(0), Err(InvalidStat::MoveTooSmall(Tenths(0))));
         assert_eq!(
             InvalidStat::MoveTooSmall(Tenths(0)).to_string(),
             "Move 0.0 m is below 0.1 m"
+        );
+    }
+
+    #[test]
+    fn heights_below_a_tenth_are_rejected() {
+        let model = |h| ModelProfile::new(4, 4, None, 1, Tenths(10), Tenths(60), Tenths(h), vec![]);
+        assert_eq!(model(1).unwrap().height(), Tenths(1));
+        assert_eq!(model(45).unwrap().height(), Tenths(45));
+        assert_eq!(model(0), Err(InvalidStat::HeightTooSmall(Tenths(0))));
+        assert_eq!(
+            InvalidStat::HeightTooSmall(Tenths(0)).to_string(),
+            "Height 0.0 m is below 0.1 m"
         );
     }
 

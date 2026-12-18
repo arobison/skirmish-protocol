@@ -1,0 +1,12 @@
+/home/user/skirmish-protocol/spikes/renderer/bevy/target-gl/wasm32-unknown-unknown/release/build/ktx2/bd1c9a201c34b2c2/out/ktx2-bd1c9a201c34b2c2.d: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ktx2-0.5.0/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ktx2-0.5.0/src/dfd/mod.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ktx2-0.5.0/src/dfd/generate.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ktx2-0.5.0/src/enums.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ktx2-0.5.0/src/error.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ktx2-0.5.0/src/util.rs
+
+/home/user/skirmish-protocol/spikes/renderer/bevy/target-gl/wasm32-unknown-unknown/release/build/ktx2/bd1c9a201c34b2c2/out/libktx2-bd1c9a201c34b2c2.rlib: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ktx2-0.5.0/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ktx2-0.5.0/src/dfd/mod.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ktx2-0.5.0/src/dfd/generate.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ktx2-0.5.0/src/enums.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ktx2-0.5.0/src/error.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ktx2-0.5.0/src/util.rs
+
+/home/user/skirmish-protocol/spikes/renderer/bevy/target-gl/wasm32-unknown-unknown/release/build/ktx2/bd1c9a201c34b2c2/out/libktx2-bd1c9a201c34b2c2.rmeta: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ktx2-0.5.0/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ktx2-0.5.0/src/dfd/mod.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ktx2-0.5.0/src/dfd/generate.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ktx2-0.5.0/src/enums.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ktx2-0.5.0/src/error.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ktx2-0.5.0/src/util.rs
+
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ktx2-0.5.0/src/lib.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ktx2-0.5.0/src/dfd/mod.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ktx2-0.5.0/src/dfd/generate.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ktx2-0.5.0/src/enums.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ktx2-0.5.0/src/error.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ktx2-0.5.0/src/util.rs:
