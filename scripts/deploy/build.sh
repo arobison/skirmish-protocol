@@ -22,7 +22,8 @@ wasm_bindgen_version="$(awk '/^name = "wasm-bindgen"$/{getline; gsub(/version = 
 if [[ "$(wasm-bindgen --version 2>/dev/null)" != "wasm-bindgen $wasm_bindgen_version" ]]; then
   cargo install wasm-bindgen-cli --version "$wasm_bindgen_version" --locked
 fi
-if [[ "$(worker-build --version 2>/dev/null)" != *" $worker_build_version" ]]; then
+# `worker-build --version` prints the bare version, such as 0.9.0.
+if [[ "$(worker-build --version 2>/dev/null)" != "$worker_build_version" ]]; then
   cargo install worker-build --version "$worker_build_version" --locked
 fi
 
