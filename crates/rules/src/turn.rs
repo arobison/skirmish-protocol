@@ -14,10 +14,13 @@
 use std::fmt;
 
 use crate::army::{Army, ModelProfile, UnitProfile};
+#[cfg(test)]
+use crate::battlefield::path_length;
 use crate::battlefield::{
     Battlefield, Footprint, Objective, ObjectiveId, Position, Tenths, controller, leg_crosses,
-    path_length, unit_is_spread_legally,
+    unit_is_spread_legally,
 };
+use crate::climb::{level_at, one_level, over_terrain, path_cost};
 use crate::dice::Dice;
 use crate::sight::{self, Cylinder, SightReport};
 
@@ -31,6 +34,8 @@ mod objective_tests;
 mod random_play;
 #[cfg(test)]
 mod sight_tests;
+#[cfg(test)]
+mod terrain_tests;
 
 /// The number of rounds in a match unless its settings say otherwise.
 ///
@@ -171,10 +176,10 @@ impl Model {
         self.position
     }
 
-    /// The model's base where it stands, if placed.
+    /// The model's base where it stands, at its elevation, if placed.
     fn footprint(&self) -> Option<Footprint> {
         self.position
-            .map(|p| Footprint::new(p, self.profile.base()))
+            .map(|p| Footprint::new(p, self.profile.base()).raised(self.elevation))
     }
 
     /// The model's stat line and weapons.
@@ -392,6 +397,12 @@ pub enum OrderError {
     /// The first model would end its move within 1 m of the second, an
     /// enemy model.
     TooCloseToEnemy(ModelId, ModelId),
+    /// Part of this model's base would be over a terrain piece during
+    /// deployment.
+    OverTerrain(ModelId),
+    /// This model would end its move with its base partly over terrain and
+    /// partly not, or over pieces of different heights.
+    NotOnOneLevel(ModelId),
 }
 
 impl fmt::Display for OrderError {
@@ -439,6 +450,15 @@ impl fmt::Display for OrderError {
             }
             Self::TooCloseToEnemy(model, enemy) => {
                 write!(f, "{model} would end within {KEEP_AWAY} of enemy {enemy}")
+            }
+            Self::OverTerrain(model) => {
+                write!(
+                    f,
+                    "{model}'s base would be over terrain; units deploy on the ground"
+                )
+            }
+            Self::NotOnOneLevel(model) => {
+                write!(f, "{model} would not end with its whole base on one level")
             }
         }
     }
@@ -974,9 +994,11 @@ impl Match {
 
     /// Checks a move by `unit`, which may act now, without changing
     /// anything. In order: every model named is the unit's and named once;
-    /// some model ends somewhere new; each path is within its model's
-    /// Move; no path crosses an enemy base; no model ends within
-    /// [`KEEP_AWAY`] of an enemy; then, at the final positions, every base
+    /// some model ends somewhere new; each path, with its climbs, is within
+    /// its model's Move; no path crosses an enemy base; every moved model
+    /// ends with its whole base on one level; no model ends within
+    /// [`KEEP_AWAY`] of an enemy, counting the height gap; then, at the
+    /// final positions, every base
     /// is on the battlefield, overlaps no other base, and the unit is in
     /// one group.
     fn check_move(
@@ -1016,10 +1038,11 @@ impl Match {
             return Err(OrderError::NothingMoves(unit));
         }
 
+        let terrain = battlefield.terrain();
         for (model, points) in paths {
             let from = start(*model);
             let limit = i128::from(moving.models[*model as usize].profile.move_distance().0);
-            if path_length(from.center, points) > limit {
+            if path_cost(from.base, from.center, points, terrain) > limit {
                 return Err(OrderError::PathTooLong(id(*model)));
             }
         }
@@ -1041,12 +1064,16 @@ impl Match {
             }
         }
 
-        // Every model of the unit where it would end, in model order.
+        // Every model of the unit where it would end, in model order, on
+        // the one level its whole base stands on.
         let mut finals: Vec<Footprint> =
             (0..moving.models.len() as ModelIndex).map(start).collect();
         for (model, points) in paths {
             if let Some(&end) = points.last() {
-                finals[*model as usize].center = end;
+                let last = &mut finals[*model as usize];
+                last.center = end;
+                last.elevation = one_level(last.base, end, terrain)
+                    .ok_or(OrderError::NotOnOneLevel(id(*model)))?;
             }
         }
         let moved: Vec<ModelIndex> = paths.iter().map(|&(model, _)| model).collect();
@@ -1089,6 +1116,10 @@ impl Match {
         paths: Vec<(ModelIndex, Vec<Position>)>,
         events: &mut Vec<Event>,
     ) {
+        let terrain = self
+            .battlefield
+            .as_ref()
+            .map_or(&[][..], Battlefield::terrain);
         let moving = &mut self.units[unit.0 as usize];
         let mut report = Vec::new();
         for (model, points) in paths {
@@ -1100,6 +1131,9 @@ impl Match {
                 .position
                 .expect("a placed unit's models have positions");
             model_state.position = Some(end);
+            // The check found the whole base on one level, so the tallest
+            // piece under it is that level.
+            model_state.elevation = level_at(model_state.profile.base(), end, terrain);
             let mut path = Vec::with_capacity(points.len() + 1);
             path.push(start);
             path.extend(points);
@@ -1155,6 +1189,9 @@ impl Match {
             }
             if !zone.contains(footprint) {
                 return Err(OrderError::OutsideZone(id(i)));
+            }
+            if over_terrain(footprint.base, footprint.center, battlefield.terrain()) {
+                return Err(OrderError::OverTerrain(id(i)));
             }
         }
         for (i, &footprint) in new.iter().enumerate() {
