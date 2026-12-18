@@ -20,13 +20,13 @@ ADRs this design relies on: 0003, 0004, 0005 (injected seeded dice), 0007 (d6 ch
 ### Input
 
 - `Attack { attackers: Vec<Attacker>, target: Vec<TargetModel>, extra_hit_modifiers, extra_harm_modifiers }`.
-- `Attacker { weapon: Weapon, reach: Vec<Reach> }`, `Reach { target: usize, nearness: u64, in_cover: bool, high_ground: bool }`. `nearness` is any value that orders by distance (the caller passes the exact squared comparison key from the shared distance function, ADR 0021), so the attack code never measures.
+- `Attacker { weapon: Weapon, reach: Vec<Reach> }`, `Reach { target: usize, clear_lines: u8, nearness: u64, in_cover: bool, high_ground: bool }`. `clear_lines` is 0 to 5 from `SightReport` for shooting; close combat passes 5 for every model in reach. `nearness` is any value that orders by distance (the caller passes the exact squared comparison key from the shared distance function, ADR 0021), so the attack code never measures.
 - `TargetModel { resilience, armor, ward, health }`.
 - Alternative considered: pass positions and a sight callback into `resolve_attack`. Rejected: it couples the pure dice sequence to the battlefield and makes unit tests heavier.
 
 ### Loop
 
-- For each attacker in order, for each of its weapon's Attacks: filter `reach` to surviving models; if empty, skip with no roll; pick by `(nearness, health, index)` minimum; roll hit with that pair's cover and high ground plus extra modifiers (capped as today); then harm with the model's Resilience; then save with its Armor, Ward and Penetration; apply damage; stop everything when no target model survives.
+- For each attacker in order, for each of its weapon's Attacks: filter `reach` to surviving models; if empty, skip with no roll; pick by `(Reverse(clear_lines), nearness, health, index)` minimum; roll hit with that pair's cover and high ground plus extra modifiers (capped as today); then harm with the model's Resilience; then save with its Armor, Ward and Penetration; apply damage; stop everything when no target model survives.
 - Log entries gain `attacker: usize` and `target: usize`.
 - Totals are unchanged.
 
@@ -42,4 +42,4 @@ ADRs this design relies on: 0003, 0004, 0005 (injected seeded dice), 0007 (d6 ch
 
 ## Open Questions
 
-None. Defaults chosen in explore and open to review: an attack with no model to hit is lost; attacking models attack in unit order; cover and high ground are per pair.
+None. Austin chose most-visible-first on 2026-12-18 after asking that true line of sight decide who is hit. Defaults open to review: an attack with no model to hit is lost; attacking models attack in unit order; cover and high ground are per pair.

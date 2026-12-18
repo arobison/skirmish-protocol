@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Attack inputs
-An attack SHALL take: the attacking models, each with its weapon; the target unit's models, each with its own stat line and current Health; for each attacking model, the target models it may hit, how near each is, and its cover and high ground against each; and any extra hit or harm modifiers. Why: mixed units have a stat line per model, and position and sight differ for every pair of models.
+An attack SHALL take: the attacking models, each with its weapon; the target unit's models, each with its own stat line and current Health; for each attacking model, the target models it may hit, how many sight lines it has to each, how near each is, and its cover and high ground against each; and any extra hit or harm modifiers. Why: mixed units have a stat line per model, and position and sight differ for every pair of models.
 
 #### Scenario: Attack count
 - **GIVEN** 5 attacking models, each with a weapon of 2 Attacks, and a target model each of them may hit
@@ -53,30 +53,35 @@ An attack SHALL resolve its attacks one at a time, in the order of the attacking
 - **THEN** the log shows hit, harm and save for the first attack, then hit for the second
 
 ### Requirement: Which model takes the damage
-Each attack SHALL go to the nearest surviving target model its attacking model may hit, picked just before its hit roll, and among equally near models to the one with the least Health left, then the first of them in the target unit's order. Why: whoever stands in front takes the fire, so position matters; the tie-break stops damage being spread thinly across a front rank.
+Each attack SHALL go to the surviving target model its attacking model may hit that it has the most clear sight lines to, picked just before its hit roll; ties go to the nearest, then the one with the least Health left, then the first in the target unit's order. Why: the most exposed model takes the fire, so hiding behind cover pays off and players can see who will be hit; the least-Health tie-break stops damage being spread thinly across a front rank.
 
 #### Scenario: Nearest model takes it
-- **GIVEN** a target unit whose model 1 is 6 m and model 2 is 4 m from the attacking model
+- **GIVEN** a target unit whose model 1 is 6 m and model 2 is 4 m from the attacking model, both with 5 clear sight lines
 - **WHEN** an attack is resolved
 - **THEN** it goes to model 2
 
 #### Scenario: Undamaged unit loses its first model first
-- **GIVEN** a target unit of 3 models with 2, 2 and 2 Health, all equally near the attacking model
+- **GIVEN** a target unit of 3 models with 2, 2 and 2 Health, all with 5 clear sight lines and equally near the attacking model
 - **WHEN** one failed save deals Damage 1
 - **THEN** the first model has 1 Health left and the other two are untouched
 
 #### Scenario: Several damaged models
-- **GIVEN** a target unit of 3 models with 3 Health each on their stat line, now at 2, 1 and 1 Health, all equally near the attacking model
+- **GIVEN** a target unit of 3 models with 3 Health each on their stat line, now at 2, 1 and 1 Health, all with 5 clear sight lines and equally near the attacking model
 - **WHEN** one failed save deals Damage 1
 - **THEN** the second model is destroyed and the other two are untouched
 
+#### Scenario: Most visible beats nearest
+- **GIVEN** a target unit whose model 1 is 4 m away with 1 clear sight line and model 2 is 6 m away with 5 clear sight lines
+- **WHEN** an attack is resolved
+- **THEN** it goes to model 2
+
 #### Scenario: Damaged model further away
-- **GIVEN** a target unit whose model 1 has 1 Health left at 6 m and model 2 is undamaged at 4 m
+- **GIVEN** a target unit whose model 1 has 1 Health left at 6 m and model 2 is undamaged at 4 m, both with 5 clear sight lines
 - **WHEN** an attack is resolved
 - **THEN** it goes to model 2
 
 #### Scenario: Next attack picks again after a kill
-- **GIVEN** a target unit whose model 1 has 1 Health at 4 m and model 2 has 1 Health at 6 m, and 2 attacks that both fail their saves with Damage 1
+- **GIVEN** a target unit whose model 1 has 1 Health at 4 m and model 2 has 1 Health at 6 m, both with 5 clear sight lines, and 2 attacks that both fail their saves with Damage 1
 - **WHEN** the attack is resolved
 - **THEN** the first attack destroys model 1 and the second destroys model 2
 
@@ -84,7 +89,7 @@ Each attack SHALL go to the nearest surviving target model its attacking model m
 Each failed save SHALL remove the weapon's Damage from the Health of the model the attack picked. A model is destroyed at 0 Health.
 
 #### Scenario: Damage builds up on one model
-- **GIVEN** a target unit of 2 models with 3 Health each, equally near the attacking model
+- **GIVEN** a target unit of 2 models with 3 Health each, both with 5 clear sight lines and equally near the attacking model
 - **WHEN** two failed saves each deal Damage 1
 - **THEN** one model has 1 Health left and the other is untouched
 
@@ -109,13 +114,13 @@ Resolving an attack SHALL return a log of every roll in the order it was made, e
 ### Requirement: Cover and high ground are per pair of models
 Each hit roll SHALL use whether the picked target model is in cover from the attacking model and whether the attacking model is on high ground against it. Why: with real sight, one model of a unit can be behind a wall while another stands in the open.
 
-#### Scenario: Nearest model is in cover
-- **GIVEN** an Accuracy of 3+, and a target unit whose nearest model is in cover from the attacking model while its other model is not
+#### Scenario: Picked model is in cover
+- **GIVEN** an Accuracy of 3+, and a target unit whose only model the attacking model may hit is in cover from it
 - **WHEN** the hit die shows 3
 - **THEN** the hit roll gets -1 and misses
 
-#### Scenario: Nearest model in the open
-- **GIVEN** an Accuracy of 3+, and a target unit whose nearest model is not in cover while a farther model is
+#### Scenario: Picked model in the open
+- **GIVEN** an Accuracy of 3+, and a target unit with one model in the open with 5 clear sight lines and another in cover with 2
 - **WHEN** the hit die shows 3
 - **THEN** the attack hits
 
@@ -123,12 +128,12 @@ Each hit roll SHALL use whether the picked target model is in cover from the att
 The harm roll and save roll of an attack SHALL use the Resilience, Armor and Ward of the model the attack picked. Why: a leader with better Armor protects only itself, not the troopers around it.
 
 #### Scenario: Leader saves with its own Armor
-- **GIVEN** a nearest target model with Armor 3+ and a farther one with Armor 5+, and Penetration 0
+- **GIVEN** a target unit whose most visible model has Armor 3+ and another has Armor 5+, and Penetration 0
 - **WHEN** an attack harms and its save die shows 3
 - **THEN** the save succeeds
 
 #### Scenario: Tougher model is harder to harm
-- **GIVEN** Power 4, a nearest target model with Resilience 8 and a farther one with Resilience 4
+- **GIVEN** Power 4, and a target unit whose most visible model has Resilience 8 and another has Resilience 4
 - **WHEN** an attack hits and its harm die shows 5
 - **THEN** the harm roll fails, because Power is half of Resilience and needs 6+
 
@@ -148,5 +153,5 @@ An attack whose attacking model may hit no surviving model of the target unit SH
 ## REMOVED Requirements
 
 ### Requirement: Damaged models take damage first
-**Reason**: Each attack now goes to the nearest model its attacker may hit, so a damaged model farther away is no longer hit first.
+**Reason**: Each attack now goes to the most visible, then nearest, model its attacker may hit, so a damaged model that is less visible or farther away is no longer hit first.
 **Migration**: Least Health left is kept as the tie-break among equally near models in "Which model takes the damage". The scenario "Damage goes to the damaged model first" is replaced by "Several damaged models" and "Damaged model further away".
