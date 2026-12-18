@@ -321,6 +321,7 @@ impl Army {
 mod tests {
     use super::*;
     use crate::attack::{Attack, InvalidInput, TargetUnit, Weapon, resolve_attack};
+    use crate::battlefield::{Battlefield, Position, Zone};
     use crate::dice::ScriptedDice;
     use crate::turn::{Match, MatchSettings, Player, UnitId};
 
@@ -372,9 +373,21 @@ mod tests {
         .unwrap()
     }
 
+    fn test_field() -> Battlefield {
+        Battlefield::new(
+            "Test Field",
+            Tenths(600),
+            Tenths(440),
+            Zone::new(Position::new(0, 0), Position::new(600, 120)),
+            Zone::new(Position::new(0, 320), Position::new(600, 440)),
+        )
+        .unwrap()
+    }
+
     fn start(a: &Army, b: &Army) -> Match {
         Match::from_armies(
             MatchSettings::default(),
+            &test_field(),
             a,
             b,
             &mut ScriptedDice::new(&[6, 1]),
@@ -394,6 +407,10 @@ mod tests {
     #[test]
     fn two_different_factions() {
         let game = start(&army_a(), &army_b());
+        assert_eq!(
+            game.battlefield().map(Battlefield::name),
+            Some("Test Field")
+        );
         let expected = [
             (Player::A, "Line Squad", 5),
             (Player::A, "Command Team", 3),
@@ -409,6 +426,10 @@ mod tests {
     fn mirror_match() {
         let army = army_a();
         let game = start(&army, &army);
+        assert_eq!(
+            game.battlefield().map(Battlefield::name),
+            Some("Test Field")
+        );
         let units = game.units();
         assert_eq!(units.len(), 4);
         let owners: Vec<Player> = units.iter().map(|u| u.owner()).collect();

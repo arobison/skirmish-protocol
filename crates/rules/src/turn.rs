@@ -1,19 +1,24 @@
-//! Running a match as rounds of alternating unit activations (spec:
-//! `turn-sequence`).
+//! Running a match: deployment, then rounds of alternating unit activations
+//! (specs: `turn-sequence`, `deployment`).
 //!
-//! A [`Match`] is a state machine (ADR 0011). [`Match::new`] makes the
-//! first-player roll and starts round 1. After that the match changes only
-//! through [`Match::apply`], which takes one player's [`Order`] and returns
-//! the [`Event`]s it caused, or an [`OrderError`] that leaves the match
-//! unchanged. The questions a player can ask, [`Match::eligible_units`] and
+//! A [`Match`] is a state machine (ADR 0011). [`Match::from_armies`] makes
+//! the first-player roll and starts deployment on a battlefield;
+//! [`Match::new`] makes the roll and starts round 1 at once, with no
+//! battlefield. After that the match changes only through [`Match::apply`],
+//! which takes one player's [`Order`] and returns the [`Event`]s it caused,
+//! or an [`OrderError`] that leaves the match unchanged. The questions a
+//! player can ask, such as [`Match::eligible_units`] and
 //! [`Match::actions_for`], take `&self` and no dice, so asking changes
 //! nothing.
 
 use std::fmt;
 
 use crate::army::{Army, ModelProfile, UnitProfile};
+use crate::battlefield::{Battlefield, Footprint, Position, unit_is_spread_legally};
 use crate::dice::Dice;
 
+#[cfg(test)]
+mod deployment_tests;
 #[cfg(test)]
 mod random_play;
 
@@ -90,20 +95,48 @@ impl UnitSetup {
     }
 }
 
-/// A model in a match: its profile and its current Health.
+/// Identifies a model in a match: its unit and its place in the unit's
+/// model order, counting from 0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ModelId {
+    pub unit: UnitId,
+    pub model: u32,
+}
+
+impl fmt::Display for ModelId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} model {}", self.unit, self.model)
+    }
+}
+
+/// A model in a match: its profile, its current Health and where it stands.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Model {
     profile: ModelProfile,
     health: i32,
+    position: Option<Position>,
 }
 
 impl Model {
-    /// A model at the full Health its profile gives.
+    /// A model at the full Health its profile gives, not yet placed.
     fn new(profile: &ModelProfile) -> Self {
         Self {
             health: profile.health(),
             profile: profile.clone(),
+            position: None,
         }
+    }
+
+    /// Where the center of the model's base stands, or `None` before its
+    /// unit is placed.
+    pub fn position(&self) -> Option<Position> {
+        self.position
+    }
+
+    /// The model's base where it stands, if placed.
+    fn footprint(&self) -> Option<Footprint> {
+        self.position
+            .map(|p| Footprint::new(p, self.profile.base()))
     }
 
     /// The model's stat line and weapons.
@@ -124,6 +157,7 @@ pub struct Unit {
     owner: Player,
     name: String,
     models: Vec<Model>,
+    placed: bool,
     destroyed: bool,
     activated_this_round: bool,
     #[cfg(test)]
@@ -152,6 +186,12 @@ impl Unit {
     /// profile.
     pub fn models(&self) -> &[Model] {
         &self.models
+    }
+
+    /// Whether the unit has been placed on the battlefield. Always true in a
+    /// match set up without a battlefield, which skips deployment.
+    pub fn placed(&self) -> bool {
+        self.placed
     }
 
     /// Whether the unit has been destroyed.
@@ -224,8 +264,15 @@ pub enum TestAction {
 }
 
 /// An order from a player.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Order {
+    /// During deployment, place every model of `unit`: one position per
+    /// model, in the unit's model order.
+    Place {
+        player: Player,
+        unit: UnitId,
+        positions: Vec<Position>,
+    },
     /// Have `unit` carry out `action`. The first action activates the unit.
     Act {
         player: Player,
@@ -242,9 +289,10 @@ impl Order {
     /// The player who gave the order.
     pub fn player(&self) -> Player {
         match *self {
-            Self::Act { player, .. } | Self::EndActivation { player } | Self::Pass { player } => {
-                player
-            }
+            Self::Place { player, .. }
+            | Self::Act { player, .. }
+            | Self::EndActivation { player }
+            | Self::Pass { player } => player,
         }
     }
 }
@@ -266,6 +314,29 @@ pub enum OrderError {
     NoActivation,
     /// The unit cannot take that action now.
     ActionNotAvailable(UnitId),
+    /// Only placements are allowed during deployment.
+    NotDuringDeployment,
+    /// Placements are allowed only during deployment, and this match is not
+    /// deploying.
+    OnlyDuringDeployment,
+    /// It is not this player's placement.
+    NotYourPlacement(Player),
+    /// The unit to place does not exist or belongs to the other player.
+    NotYourUnit(UnitId),
+    /// The unit has already been placed.
+    UnitAlreadyPlaced(UnitId),
+    /// The placement does not give exactly one position per model.
+    WrongModelCount(UnitId),
+    /// Part of this model's base would be off the battlefield.
+    OffBattlefield(ModelId),
+    /// Part of this model's base would be outside the player's deployment
+    /// zone.
+    OutsideZone(ModelId),
+    /// The first model's base would overlap the second's.
+    Overlap(ModelId, ModelId),
+    /// The unit's models would not be one connected group within the
+    /// spread distance.
+    UnitSpread(UnitId),
 }
 
 impl fmt::Display for OrderError {
@@ -281,6 +352,29 @@ impl fmt::Display for OrderError {
             Self::ActionNotAvailable(unit) => {
                 write!(f, "{unit} cannot take that action now")
             }
+            Self::NotDuringDeployment => write!(f, "only placements are allowed during deployment"),
+            Self::OnlyDuringDeployment => {
+                write!(f, "units can be placed only during deployment")
+            }
+            Self::NotYourPlacement(player) => write!(f, "it is not {player}'s placement"),
+            Self::NotYourUnit(unit) => write!(f, "{unit} is not a unit of the player placing"),
+            Self::UnitAlreadyPlaced(unit) => write!(f, "{unit} has already been placed"),
+            Self::WrongModelCount(unit) => {
+                write!(f, "the placement of {unit} needs one position per model")
+            }
+            Self::OffBattlefield(model) => {
+                write!(f, "{model}'s base would be off the battlefield")
+            }
+            Self::OutsideZone(model) => {
+                write!(f, "{model}'s base would be outside the deployment zone")
+            }
+            Self::Overlap(model, other) => {
+                write!(f, "{model}'s base would overlap {other}'s")
+            }
+            Self::UnitSpread(unit) => write!(
+                f,
+                "{unit}'s models would not be one group within the spread distance"
+            ),
         }
     }
 }
@@ -295,10 +389,19 @@ pub struct MatchResult {
 }
 
 /// Something that happened in a match, in the order it happened.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Event {
     /// One attempt at the first-player roll: each player's die.
     FirstPlayerRoll { a: u8, b: u8 },
+    /// Deployment started, and `first` places the first unit.
+    DeploymentStarted { first: Player },
+    /// A unit was placed: one position per model, in model order.
+    UnitPlaced {
+        unit: UnitId,
+        positions: Vec<Position>,
+    },
+    /// Every unit has been placed.
+    DeploymentEnded,
     /// A round started, and `first_player` takes its first turn.
     RoundStarted { round: u32, first_player: Player },
     /// A player's turn started.
@@ -323,7 +426,10 @@ pub enum Event {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Match {
     settings: MatchSettings,
+    battlefield: Option<Battlefield>,
     units: Vec<Unit>,
+    /// Whose placement it is, while deployment lasts.
+    placing: Option<Player>,
     round: u32,
     first_player: Player,
     turn: Player,
@@ -333,13 +439,26 @@ pub struct Match {
 }
 
 impl Match {
-    /// Sets up a match: validates the settings and units, makes the
-    /// first-player roll with `dice` and starts round 1.
+    /// Sets up a match with no battlefield: validates the settings and
+    /// units, makes the first-player roll with `dice` and starts round 1 at
+    /// once. There is no deployment, so models have no positions. Kept for
+    /// tests of the turn sequence; real matches use [`Match::from_armies`].
     ///
     /// Returns the match, waiting for the first player's order, and the
     /// events so far. Unit ids are positions in `units`.
     pub fn new(
         settings: MatchSettings,
+        units: &[UnitSetup],
+        dice: &mut impl Dice,
+    ) -> Result<(Self, Vec<Event>), SetupError> {
+        Self::setup(settings, None, units, dice)
+    }
+
+    /// Validates, rolls for first player, then starts deployment if there
+    /// is a battlefield, or round 1 if not.
+    fn setup(
+        settings: MatchSettings,
+        battlefield: Option<&Battlefield>,
         units: &[UnitSetup],
         dice: &mut impl Dice,
     ) -> Result<(Self, Vec<Event>), SetupError> {
@@ -381,6 +500,7 @@ impl Match {
                     .flat_map(|p| p.models())
                     .map(Model::new)
                     .collect(),
+                placed: battlefield.is_none(),
                 destroyed: false,
                 activated_this_round: false,
                 #[cfg(test)]
@@ -391,28 +511,38 @@ impl Match {
             .collect();
         let mut game = Self {
             settings,
+            battlefield: battlefield.cloned(),
             units,
-            round: 1,
+            placing: None,
+            round: 0,
             first_player,
             turn: first_player,
             active: None,
             previous_turn_passed: false,
             result: None,
         };
-        events.push(Event::RoundStarted {
-            round: 1,
-            first_player,
-        });
-        game.start_turn(first_player, &mut events);
+        if game.battlefield.is_some() {
+            game.placing = Some(first_player);
+            events.push(Event::DeploymentStarted {
+                first: first_player,
+            });
+        } else {
+            game.start_first_round(&mut events);
+        }
         Ok((game, events))
     }
 
-    /// Sets up a match between two armies, which may be the same army:
-    /// player A gets `a`'s units in order, then player B gets `b`'s, so unit
-    /// ids follow that order. Every model starts at full Health. Otherwise
-    /// the same as [`Match::new`].
+    /// Sets up a match between two armies, which may be the same army, on
+    /// `battlefield`: player A gets `a`'s units in order, then player B gets
+    /// `b`'s, so unit ids follow that order. Every model starts at full
+    /// Health and unplaced.
+    ///
+    /// Validates like [`Match::new`], makes the first-player roll with
+    /// `dice` and starts deployment, with the roll's winner placing first.
+    /// Round 1 starts once every unit is placed.
     pub fn from_armies(
         settings: MatchSettings,
+        battlefield: &Battlefield,
         a: &Army,
         b: &Army,
         dice: &mut impl Dice,
@@ -425,7 +555,7 @@ impl Match {
                     .map(move |unit| UnitSetup::from_profile(owner, unit))
             })
             .collect();
-        Self::new(settings, &units, dice)
+        Self::setup(settings, Some(battlefield), &units, dice)
     }
 
     /// The match settings.
@@ -433,20 +563,46 @@ impl Match {
         self.settings
     }
 
-    /// The current round, counting from 1. After the match ends, the last
-    /// round played.
+    /// The battlefield, or `None` for a match set up with [`Match::new`].
+    pub fn battlefield(&self) -> Option<&Battlefield> {
+        self.battlefield.as_ref()
+    }
+
+    /// Whose placement it is during deployment, or `None` once deployment
+    /// has ended (or for a match with no deployment).
+    pub fn placing(&self) -> Option<Player> {
+        self.placing
+    }
+
+    /// The units `player` could place now: their own unplaced units. Empty
+    /// when it is not `player`'s placement.
+    pub fn unplaced_units(&self, player: Player) -> Vec<UnitId> {
+        if self.placing != Some(player) {
+            return Vec::new();
+        }
+        self.units
+            .iter()
+            .filter(|u| u.owner == player && !u.placed)
+            .map(|u| u.id)
+            .collect()
+    }
+
+    /// The current round, counting from 1, or 0 during deployment. After
+    /// the match ends, the last round played.
     pub fn round(&self) -> u32 {
         self.round
     }
 
-    /// The player who took the first turn of the current round.
+    /// The player who took (or, during deployment, will take) the first
+    /// turn of the current round.
     pub fn first_player(&self) -> Player {
         self.first_player
     }
 
-    /// Whose turn it is, or `None` once the match has ended.
+    /// Whose turn it is, or `None` during deployment and once the match has
+    /// ended.
     pub fn turn(&self) -> Option<Player> {
-        self.result.is_none().then_some(self.turn)
+        (self.result.is_none() && self.placing.is_none()).then_some(self.turn)
     }
 
     /// The unit whose activation is in progress, if any.
@@ -504,9 +660,14 @@ impl Match {
     ///
     /// A rejected order changes nothing.
     pub fn apply(&mut self, order: Order, dice: &mut impl Dice) -> Result<Vec<Event>, OrderError> {
-        self.check(order)?;
+        self.check(&order)?;
         let mut events = Vec::new();
         match order {
+            Order::Place {
+                player,
+                unit,
+                positions,
+            } => self.place(player, unit, positions, &mut events),
             Order::Act { unit, action, .. } => {
                 if self.active.is_none() {
                     self.active = Some(unit);
@@ -530,15 +691,31 @@ impl Match {
     }
 
     /// Checks an order against the current state without changing anything.
-    fn check(&self, order: Order) -> Result<(), OrderError> {
+    fn check(&self, order: &Order) -> Result<(), OrderError> {
         if self.result.is_some() {
             return Err(OrderError::MatchOver);
         }
         let player = order.player();
+        if let Some(placing) = self.placing {
+            let Order::Place {
+                unit, positions, ..
+            } = order
+            else {
+                return Err(OrderError::NotDuringDeployment);
+            };
+            if player != placing {
+                return Err(OrderError::NotYourPlacement(player));
+            }
+            return self.check_placement(player, *unit, positions);
+        }
+        if let Order::Place { .. } = order {
+            return Err(OrderError::OnlyDuringDeployment);
+        }
         if player != self.turn {
             return Err(OrderError::NotYourTurn(player));
         }
-        match order {
+        match *order {
+            Order::Place { .. } => unreachable!("placements were checked above"),
             Order::Act { unit, action, .. } => {
                 match self.active {
                     Some(active) if active != unit => {
@@ -568,8 +745,122 @@ impl Match {
         Ok(())
     }
 
+    /// Checks a placement by `player`, whose placement it is, without
+    /// changing anything. Every model is checked against the battlefield
+    /// edge and the zone, then against every base already placed and the
+    /// earlier models of its own unit, then the unit's spread.
+    fn check_placement(
+        &self,
+        player: Player,
+        unit: UnitId,
+        positions: &[Position],
+    ) -> Result<(), OrderError> {
+        let battlefield = self
+            .battlefield
+            .as_ref()
+            .expect("a deploying match has a battlefield");
+        let placing = self
+            .unit(unit)
+            .filter(|u| u.owner == player)
+            .ok_or(OrderError::NotYourUnit(unit))?;
+        if placing.placed {
+            return Err(OrderError::UnitAlreadyPlaced(unit));
+        }
+        if positions.len() != placing.models.len() {
+            return Err(OrderError::WrongModelCount(unit));
+        }
+        let id = |i: usize| ModelId {
+            unit,
+            model: i as u32,
+        };
+        let new: Vec<Footprint> = placing
+            .models
+            .iter()
+            .zip(positions)
+            .map(|(model, &p)| Footprint::new(p, model.profile.base()))
+            .collect();
+        let zone = battlefield.zone(player);
+        for (i, &footprint) in new.iter().enumerate() {
+            if !battlefield.holds(footprint) {
+                return Err(OrderError::OffBattlefield(id(i)));
+            }
+            if !zone.contains(footprint) {
+                return Err(OrderError::OutsideZone(id(i)));
+            }
+        }
+        for (i, &footprint) in new.iter().enumerate() {
+            for (j, &earlier) in new[..i].iter().enumerate() {
+                if footprint.overlaps(earlier) {
+                    return Err(OrderError::Overlap(id(i), id(j)));
+                }
+            }
+            for (other, standing) in self.standing_models() {
+                if footprint.overlaps(standing) {
+                    return Err(OrderError::Overlap(id(i), other));
+                }
+            }
+        }
+        if !unit_is_spread_legally(&new) {
+            return Err(OrderError::UnitSpread(unit));
+        }
+        Ok(())
+    }
+
+    /// Every model on the battlefield and its base.
+    fn standing_models(&self) -> impl Iterator<Item = (ModelId, Footprint)> + '_ {
+        self.units.iter().flat_map(|u| {
+            u.models.iter().enumerate().filter_map(move |(i, model)| {
+                let id = ModelId {
+                    unit: u.id,
+                    model: i as u32,
+                };
+                model.footprint().map(|f| (id, f))
+            })
+        })
+    }
+
+    /// Places a unit, already checked, and moves deployment on: the other
+    /// player places next if they have units left, otherwise the same
+    /// player again; once every unit is placed, round 1 starts.
+    fn place(
+        &mut self,
+        player: Player,
+        unit: UnitId,
+        positions: Vec<Position>,
+        events: &mut Vec<Event>,
+    ) {
+        let placing = &mut self.units[unit.0 as usize];
+        for (model, &position) in placing.models.iter_mut().zip(&positions) {
+            model.position = Some(position);
+        }
+        placing.placed = true;
+        events.push(Event::UnitPlaced { unit, positions });
+        let has_unplaced = |p: Player| self.units.iter().any(|u| u.owner == p && !u.placed);
+        self.placing = if has_unplaced(player.other()) {
+            Some(player.other())
+        } else if has_unplaced(player) {
+            Some(player)
+        } else {
+            None
+        };
+        if self.placing.is_none() {
+            events.push(Event::DeploymentEnded);
+            self.start_first_round(events);
+        }
+    }
+
+    fn start_first_round(&mut self, events: &mut Vec<Event>) {
+        self.round = 1;
+        events.push(Event::RoundStarted {
+            round: 1,
+            first_player: self.first_player,
+        });
+        self.start_turn(self.first_player, events);
+    }
+
     fn is_eligible(&self, unit: UnitId) -> bool {
         self.result.is_none()
+            && self.placing.is_none()
             && self
                 .unit(unit)
                 .is_some_and(|u| u.owner == self.turn && !u.destroyed && !u.activated_this_round)
@@ -763,7 +1054,7 @@ mod tests {
 
     /// Applies an order that must succeed. No dice are available to it.
     fn ok(game: &mut Match, order: Order) -> Vec<Event> {
-        game.apply(order, &mut ScriptedDice::new(&[]))
+        game.apply(order.clone(), &mut ScriptedDice::new(&[]))
             .unwrap_or_else(|e| panic!("{order:?} rejected: {e}"))
     }
 
@@ -840,14 +1131,16 @@ mod tests {
         assert_eq!(dice.rolls_made(), 0);
     }
 
-    // Requirement: First-player roll decides round 1
+    // Requirement: First-player roll decides round 1 (with deployment) is
+    // tested in `deployment_tests`.
 
     #[test]
-    fn higher_roll_goes_first() {
+    fn roll_without_a_battlefield_starts_round_1() {
         let mut dice = ScriptedDice::new(&[5, 3]);
         let (game, events) = Match::new(rounds(5), &units(1, 1, 1), &mut dice).unwrap();
         assert_eq!(game.turn(), Some(A));
-        assert_eq!(game.first_player(), A);
+        assert_eq!(game.placing(), None);
+        assert!(game.units().iter().all(Unit::placed));
         assert_eq!(
             events,
             vec![
@@ -859,29 +1152,13 @@ mod tests {
                 Event::TurnStarted { player: A },
             ]
         );
-    }
-
-    #[test]
-    fn tie_is_rolled_again() {
-        let mut dice = ScriptedDice::new(&[4, 4, 2, 6]);
-        let (game, events) = Match::new(rounds(5), &units(1, 1, 1), &mut dice).unwrap();
-        assert_eq!(game.turn(), Some(B));
-        assert_eq!(dice.rolls_made(), 4);
-        assert_eq!(
-            events[..2],
-            [
-                Event::FirstPlayerRoll { a: 4, b: 4 },
-                Event::FirstPlayerRoll { a: 2, b: 6 },
-            ]
-        );
-    }
-
-    #[test]
-    fn natural_6_against_natural_1() {
-        let mut dice = ScriptedDice::new(&[1, 6]);
-        let (game, _) = Match::new(rounds(5), &units(1, 1, 1), &mut dice).unwrap();
-        assert_eq!(game.turn(), Some(B));
-        assert_eq!(game.round(), 1);
+        let mut game = game;
+        let place = Order::Place {
+            player: A,
+            unit: UnitId(0),
+            positions: vec![],
+        };
+        assert_eq!(rejected(&mut game, place), OrderError::OnlyDuringDeployment);
     }
 
     // Requirement: Eligible units

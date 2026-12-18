@@ -8,6 +8,7 @@ use rules::turn::{Match, MatchSettings, Player};
 
 const FACTION_A: &str = include_str!("fixtures/test-faction-a.toml");
 const FACTION_B: &str = include_str!("fixtures/test-faction-b.toml");
+const TEST_FIELD: &str = include_str!("fixtures/test-field.toml");
 
 fn load(name: &str, text: &str) -> Army {
     parse_faction(name, text).unwrap_or_else(|problems| {
@@ -470,8 +471,16 @@ fn one_bad_unit_among_good_ones() {
 fn match_from_two_faction_files() {
     let a = load("test-faction-a.toml", FACTION_A);
     let b = load("test-faction-b.toml", FACTION_B);
-    let (game, _) =
-        Match::from_armies(MatchSettings::default(), &a, &b, &mut SeededDice::new(7)).unwrap();
+    let field = content::parse_map("test-field.toml", TEST_FIELD).unwrap();
+    let (game, _) = Match::from_armies(
+        MatchSettings::default(),
+        &field,
+        &a,
+        &b,
+        &mut SeededDice::new(7),
+    )
+    .unwrap();
+    assert_eq!(game.battlefield().unwrap().name(), "Test Field");
     let roster: Vec<(Player, &str)> = game.units().iter().map(|u| (u.owner(), u.name())).collect();
     assert_eq!(
         roster,

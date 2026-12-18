@@ -12,10 +12,10 @@
 
 ## 3. Deployment
 
-- [ ] 3.1 Move the first-player roll before a new deployment phase in `Match::from_armies(settings, battlefield, a, b, dice)`; verify with tests for "Higher roll goes first", "Tie is rolled again", "Natural 6 against natural 1", "Roll comes before any placement", "Two different factions" and "Mirror match"
-- [ ] 3.2 Add the `Place` order, its checks and events; verify with tests for "Whole unit in zone", "One base over the zone line", "Missing a model" and "Unit already placed"
-- [ ] 3.3 Implement placement order and the end of deployment; verify with tests for "Winner places first", "Larger army finishes", "Round 1 waits for the last placement", "Pass during deployment" and "Placing out of turn"
-- [ ] 3.4 Extend the random-order property test to deploy random legal placements before playing; verify every match still ends and replays exactly
+- [x] 3.1 Move the first-player roll before a new deployment phase in `Match::from_armies(settings, battlefield, a, b, dice)`; verify with tests for "Higher roll goes first", "Tie is rolled again", "Natural 6 against natural 1", "Roll comes before any placement", "Two different factions" and "Mirror match"
+- [x] 3.2 Add the `Place` order, its checks and events; verify with tests for "Whole unit in zone", "One base over the zone line", "Missing a model" and "Unit already placed"
+- [x] 3.3 Implement placement order and the end of deployment; verify with tests for "Winner places first", "Larger army finishes", "Round 1 waits for the last placement", "Pass during deployment" and "Placing out of turn"
+- [x] 3.4 Extend the random-order property test to deploy random legal placements before playing; verify every match still ends and replays exactly
 - [ ] 3.5 Document the battlefield, map format and `Place` order in `crates/rules/README.md` and `crates/content/README.md`; verify `cargo test --workspace`, clippy, the wasm builds of `rules` and `content`, and `scripts/fitness/rules-crate-purity.sh` pass
 
 ## Workflow follow-up
