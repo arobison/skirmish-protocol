@@ -28,7 +28,7 @@ Once one player has placed all their units, the other player SHALL place each of
 #### Scenario: Larger army finishes
 - **GIVEN** player A has 2 units, player B has 4, and player A won the roll
 - **WHEN** player A places their second unit
-- **THEN** player B places their third and then their fourth unit, and then round 1 starts
+- **THEN** player B places their second, third and then their fourth unit, and then round 1 starts
 
 ### Requirement: A placement places the whole unit inside its zone
 A placement SHALL give a position for every model in one of the player's unplaced units, with every model's base entirely inside that player's deployment zone, or be rejected. Why: the zone keeps the armies apart at the start, so round 1 opens with a real choice of where to move.

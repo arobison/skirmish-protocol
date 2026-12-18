@@ -2,7 +2,7 @@
 
 The game's rules core: a pure, integer-only Rust library with no I/O, networking or rendering. It runs natively on the authoritative server and as WebAssembly in the browser, and both compute identical results from the same inputs and dice seed.
 
-This crate implements the OpenSpec changes `add-attack-resolution` (capabilities `dice` and `attack-resolution`), `add-turn-sequence` (capability `turn-sequence`) and the rules half of `add-army-data` (capability `army-data`; faction files are parsed by `crates/content`).
+This crate implements the OpenSpec changes `add-attack-resolution` (capabilities `dice` and `attack-resolution`), `add-turn-sequence` (capability `turn-sequence`), the rules half of `add-army-data` (capability `army-data`; faction files are parsed by `crates/content`) and the rules half of `add-battlefield` (capabilities `battlefield` and `deployment`; map files are parsed by `crates/content`).
 
 ## Public API
 
@@ -22,19 +22,30 @@ This crate implements the OpenSpec changes `add-attack-resolution` (capabilities
 
 ### `rules::army`
 
-- `WeaponProfile` (name, Attacks, Accuracy, Power, Penetration, Damage), `ModelProfile` (Resilience, Armor, optional Ward, Health, weapons), `UnitProfile` (name, one `ModelProfile` per model) and `Army` (faction name, units). Each constructor returns `Result<_, InvalidStat>` and fields are read through getters, so a profile that exists always holds values the rules accept. Units need at least one model and armies at least one unit.
+- `WeaponProfile` (name, Attacks, Accuracy, Power, Penetration, Damage), `ModelProfile` (Resilience, Armor, optional Ward, Health, base diameter as `Tenths`, at least `MIN_BASE` (0.1 m), weapons), `UnitProfile` (name, one `ModelProfile` per model) and `Army` (faction name, units). Each constructor returns `Result<_, InvalidStat>` and fields are read through getters, so a profile that exists always holds values the rules accept. Units need at least one model and armies at least one unit.
 - `Stat`: each stat's range (`min()`, `max()`, `accepts(value)`, `check(value)`), built on `TARGET_NUMBER_MIN`/`TARGET_NUMBER_MAX` (2+ to 6+), `AT_LEAST_ONE_MIN` and `PENETRATION_MIN`. Attack resolution validates against the same `Stat` ranges, so a loaded army can never cause a rejected attack.
+
+### `rules::battlefield`
+
+Positions and distances follow ADR 0016: every length is a whole number of tenths of a meter, and every rules decision is an exact comparison of squared distances in `i64`, with no square roots or rounding.
+
+- `Tenths(i32)`: a length in tenths of a meter (`Tenths::meters(2)` is 2 m); it displays as `1.5 m`. `Position { x, y }`: a point, from the corner where player A's side begins; `Position::new(123, 47)` is (12.3 m, 4.7 m). There is no grid.
+- `Footprint { center, base }`: a round base where it stands. `within(other, d)` is true when the edges of the two bases are at most `d` apart (exactly `d` counts); `overlaps(other)` is true when the bases overlap (touching does not); `inside(min, max)` is true when the whole base lies in a rectangle.
+- `distance(a, b) -> Tenths`: the edge-to-edge distance rounded down to a tenth, for display only.
+- `unit_is_spread_legally(&[Footprint])`: whether a unit's models form one connected group, each link within `SPREAD_DISTANCE` (2 m).
+- `Zone { min, max }` and `Battlefield::new(name, width, depth, zone_a, zone_b) -> Result<Battlefield, InvalidBattlefield>`: refuses a width or depth below `MIN_BATTLEFIELD_SIZE` (1 m), a zone with no area or reaching past the edge, and overlapping zones. `Battlefield::zone(player)` and `holds(footprint)` answer the placement checks.
 
 ### `rules::turn`
 
 A match is a state machine that changes only through validated orders (ADR 0011).
 
-- `Match::new(MatchSettings, &[UnitSetup], &mut impl Dice) -> Result<(Match, Vec<Event>), SetupError>`: refuses a round count below 1 or a player with no units before rolling anything, then makes the first-player roll (rolling again on ties) and starts round 1. Unit ids (`UnitId`) are positions in the unit list.
-- `Match::from_armies(MatchSettings, &Army, &Army, &mut impl Dice)`: the same as `Match::new` with player A's units from the first army, in order, then player B's from the second. Both may be the same army (a mirror match). `UnitSetup::from_profile(owner, &UnitProfile)` builds one such unit; `UnitSetup::new(owner)` makes a unit with no name and no models.
-- `Unit::name()` and `Unit::models()`: each `Model` has its `profile()` and current `health()`, which starts at the profile's full Health.
-- `Match::apply(Order, &mut impl Dice) -> Result<Vec<Event>, OrderError>`: applies one player's order. An `Order` is `Act { player, unit, action }`, `EndActivation { player }` or `Pass { player }`. The returned events include any automatic passes, round ends and the match end that follow, so the match is always waiting for a player's order or over. A rejected order returns an `OrderError` (`MatchOver`, `NotYourTurn`, `UnitNotEligible`, `ActivationInProgress`, `NoActivation`, `ActionNotAvailable`) and changes nothing.
-- Read-only queries, which take no dice: `eligible_units(player)`, `actions_for(unit)`, `turn()` (`None` once the match is over), `round()`, `first_player()`, `active_unit()`, `result()`, `units()` and `unit(id)`.
-- `Event`: the first-player roll (each attempt), round started, turn started, unit activated, action taken, unit destroyed, activation ended, passed (chosen or automatic), round ended and match ended with its `MatchResult` (`winner: Option<Player>`).
+- `Match::from_armies(MatchSettings, &Battlefield, &Army, &Army, &mut impl Dice) -> Result<(Match, Vec<Event>), SetupError>`: player A's units come from the first army, in order, then player B's from the second; both may be the same army (a mirror match). It refuses a round count below 1 or a player with no units before rolling anything, then makes the first-player roll (rolling again on ties) and starts deployment, with the roll's winner placing first. Unit ids (`UnitId`) follow that order.
+- `Match::new(MatchSettings, &[UnitSetup], &mut impl Dice)`: the same checks and roll with no battlefield; it skips deployment and starts round 1 at once. It exists for the turn-sequence tests. `UnitSetup::from_profile(owner, &UnitProfile)` builds one unit; `UnitSetup::new(owner)` makes a unit with no name and no models.
+- Deployment: players alternate placing one whole unit, the roll's winner first; once a player has placed all their units, the other places the rest. `Order::Place { player, unit, positions }` gives one `Position` per model, in the unit's model order. Every model's base must lie inside the player's zone, overlap no placed base and keep the unit in one group; everything is checked before anything changes. Round 1 starts, with the roll's winner taking the first turn, in the same `apply` call that places the last unit. During deployment `turn()` is `None`, `round()` is 0 and any other order is rejected with `NotDuringDeployment`; afterwards a `Place` is rejected with `OnlyDuringDeployment`.
+- `Unit::name()`, `Unit::placed()` and `Unit::models()`: each `Model` has its `profile()`, current `health()`, which starts at the profile's full Health, and `position()`, `None` until its unit is placed.
+- `Match::apply(Order, &mut impl Dice) -> Result<Vec<Event>, OrderError>`: applies one player's order. An `Order` is `Place { player, unit, positions }`, `Act { player, unit, action }`, `EndActivation { player }` or `Pass { player }`. The returned events include any automatic passes, round ends and the match end that follow, so the match is always waiting for a player's order or over. A rejected order returns an `OrderError` and changes nothing: `MatchOver`, `NotYourTurn`, `UnitNotEligible`, `ActivationInProgress`, `NoActivation`, `ActionNotAvailable`, and for deployment `NotDuringDeployment`, `OnlyDuringDeployment`, `NotYourPlacement`, `NotYourUnit`, `UnitAlreadyPlaced`, `WrongModelCount`, `OffBattlefield(ModelId)`, `OutsideZone(ModelId)`, `Overlap(ModelId, ModelId)` and `UnitSpread`. A `ModelId { unit, model }` names a model by its unit and its place in the unit, counting from 0.
+- Read-only queries, which take no dice: `battlefield()`, `placing()` (whose placement it is, `None` after deployment), `unplaced_units(player)`, `eligible_units(player)`, `actions_for(unit)`, `turn()` (`None` during deployment and once the match is over), `round()`, `first_player()`, `active_unit()`, `result()`, `units()` and `unit(id)`.
+- `Event`: the first-player roll (each attempt), deployment started (who places first), unit placed (with its positions), deployment ended, round started, turn started, unit activated, action taken, unit destroyed, activation ended, passed (chosen or automatic), round ended and match ended with its `MatchResult` (`winner: Option<Player>`).
 - `MatchSettings { rounds }` defaults to `DEFAULT_ROUNDS` (5). `Player` is `A` or `B`.
 - `Action` has no variants yet: movement, shooting and close combat add them. Until then a player can only pass. The crate's own tests use a test-only stand-in action.
 
@@ -92,6 +103,51 @@ assert_eq!(game.round(), 5);
 let no_winner = MatchResult { winner: None };
 assert_eq!(game.result(), Some(no_winner));
 assert_eq!(log[log.len() - 2..], [Event::RoundEnded { round: 5 }, Event::MatchEnded { result: no_winner }]);
+```
+
+Deploying on a battlefield:
+
+```rust
+use rules::army::{Army, ModelProfile, UnitProfile};
+use rules::battlefield::{Battlefield, Position, Tenths, Zone};
+use rules::dice::SeededDice;
+use rules::turn::{Match, MatchSettings, ModelId, Order, OrderError, Player, UnitId};
+
+let field = Battlefield::new(
+    "Test Field",
+    Tenths::meters(60),
+    Tenths::meters(44),
+    Zone::new(Position::new(0, 0), Position::new(600, 120)),
+    Zone::new(Position::new(0, 320), Position::new(600, 440)),
+)
+.unwrap();
+let trooper = ModelProfile::new(4, 4, None, 1, Tenths::meters(1), vec![]).unwrap();
+let army = Army::new("Example", vec![UnitProfile::new("Pair", vec![trooper; 2]).unwrap()]).unwrap();
+
+// The roll's winner places first; nobody has a turn until round 1.
+let mut dice = SeededDice::new(42);
+let (mut game, _) = Match::from_armies(MatchSettings::default(), &field, &army, &army, &mut dice).unwrap();
+let first = game.placing().unwrap();
+assert_eq!((game.round(), game.turn()), (0, None));
+
+// Player A's unit is unit 0 and player B's is unit 1. Zone A ends at
+// y 12 m, zone B starts at y 32 m.
+let unit = |player| if player == Player::A { 0 } else { 1 };
+let row = |player, y| Order::Place { player, unit: UnitId(unit(player)), positions: vec![Position::new(100, y), Position::new(115, y)] };
+let y = |player| if player == Player::A { 50 } else { 400 };
+
+// A base reaching past its zone's edge is rejected, naming the model.
+let off = if first == Player::A { 116 } else { 315 };
+let order = Order::Place { player: first, unit: UnitId(unit(first)), positions: vec![Position::new(100, y(first)), Position::new(115, off)] };
+let model = ModelId { unit: UnitId(unit(first)), model: 1 };
+assert_eq!(game.apply(order, &mut dice), Err(OrderError::OutsideZone(model)));
+
+game.apply(row(first, y(first)), &mut dice).unwrap();
+let second = first.other();
+game.apply(row(second, y(second)), &mut dice).unwrap();
+
+// The last placement starts round 1, and the roll's winner goes first.
+assert_eq!((game.round(), game.turn()), (1, Some(first)));
 ```
 
 ## Checks

@@ -1,0 +1,12 @@
+# Test Field: placeholder map for tests, not real content.
+name = "Test Field"
+width = 60          # meters across
+depth = 44          # meters from player A's edge to player B's
+
+[zones.a]           # player A's deployment zone
+min = [0, 0]        # [x, y] of the lower corner, in meters
+max = [60, 12]      # [x, y] of the upper corner
+
+[zones.b]           # player B's deployment zone
+min = [0, 32]
+max = [60, 44]

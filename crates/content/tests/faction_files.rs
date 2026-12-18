@@ -2,11 +2,13 @@
 
 use content::{Problem, parse_faction};
 use rules::army::Army;
+use rules::battlefield::Tenths;
 use rules::dice::SeededDice;
 use rules::turn::{Match, MatchSettings, Player};
 
 const FACTION_A: &str = include_str!("fixtures/test-faction-a.toml");
 const FACTION_B: &str = include_str!("fixtures/test-faction-b.toml");
+const TEST_FIELD: &str = include_str!("fixtures/test-field.toml");
 
 fn load(name: &str, text: &str) -> Army {
     parse_faction(name, text).unwrap_or_else(|problems| {
@@ -55,6 +57,7 @@ name = "Line Squad"
   resilience = 4
   armor = 4
   health = 1
+  base = 1.0
   weapons = ["Rifle"]
 "#;
 
@@ -239,6 +242,7 @@ name = "Edge"
   armor = 6
   ward = 2
   health = 1
+  base = 1.0
   weapons = ["Sharp", "Blunt"]
 "#;
     let army = load("limits.toml", text);
@@ -284,6 +288,65 @@ fn missing_names_are_rejected() {
     one_problem(
         &small_with("name = \"Line Squad\"\n", ""),
         &["unit 1", "unit's name"],
+    );
+}
+
+// --- Each model has a base size ---
+
+#[test]
+fn trooper_and_vehicle_bases() {
+    let vehicle =
+        "\n  [[units.models]]\n  resilience = 7\n  armor = 3\n  health = 6\n  base = 3.5\n";
+    let army = load("small.toml", &format!("{SMALL}{vehicle}"));
+    let bases: Vec<Tenths> = army.units()[0].models().iter().map(|m| m.base()).collect();
+    assert_eq!(
+        bases,
+        [Tenths(10); 5]
+            .into_iter()
+            .chain([Tenths(35)])
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn whole_and_tenth_meter_bases() {
+    for (text, tenths) in [("1", 10), ("0.1", 1), ("2.3", 23), ("60.7", 607)] {
+        let army = load(
+            "small.toml",
+            &small_with("base = 1.0", &format!("base = {text}")),
+        );
+        assert_eq!(army.units()[0].models()[0].base(), Tenths(tenths), "{text}");
+    }
+}
+
+#[test]
+fn missing_base() {
+    one_problem(
+        &small_with("  base = 1.0\n", ""),
+        &[r#"unit "Line Squad""#, "model entry 1", "base", "missing"],
+    );
+}
+
+#[test]
+fn base_too_small_or_too_precise() {
+    let second =
+        "\n  [[units.models]]\n  resilience = 4\n  armor = 4\n  health = 1\n  base = 1.25\n";
+    let text = format!("{}{second}", small_with("base = 1.0", "base = 0"));
+    let shown: Vec<String> = rejected(&text).iter().map(ToString::to_string).collect();
+    assert_eq!(
+        shown,
+        [
+            r#"test.toml: unit "Line Squad", model entry 1: base 0.0 m is below 0.1 m"#,
+            r#"test.toml: unit "Line Squad", model entry 2: base 1.25 m has more than one decimal place"#,
+        ]
+    );
+}
+
+#[test]
+fn base_that_is_not_a_number() {
+    one_problem(
+        &small_with("base = 1.0", "base = \"large\""),
+        &["model entry 1", "base", "not a length"],
     );
 }
 
@@ -357,7 +420,7 @@ fn unit_with_no_models() {
 #[test]
 fn two_problems_in_one_file() {
     let text = format!(
-        "{}\n[[units]]\nname = \"Guards\"\n\n  [[units.models]]\n  resilience = 4\n  armor = 4\n  health = 0\n",
+        "{}\n[[units]]\nname = \"Guards\"\n\n  [[units.models]]\n  resilience = 4\n  armor = 4\n  health = 0\n  base = 1.0\n",
         small_with("accuracy = 4", "accuracy = 7")
     );
     let shown: Vec<String> = rejected(&text).iter().map(ToString::to_string).collect();
@@ -392,7 +455,7 @@ fn malformed_file_with_other_problems_reports_only_the_line() {
 #[test]
 fn one_bad_unit_among_good_ones() {
     let text = format!(
-        "{FACTION_A}\n[[units]]\nname = \"Third\"\n\n  [[units.models]]\n  resilience = 0\n  armor = 4\n  health = 1\n"
+        "{FACTION_A}\n[[units]]\nname = \"Third\"\n\n  [[units.models]]\n  resilience = 0\n  armor = 4\n  health = 1\n  base = 1.0\n"
     );
     let problems = rejected(&text);
     assert_eq!(problems.len(), 1);
@@ -408,8 +471,16 @@ fn one_bad_unit_among_good_ones() {
 fn match_from_two_faction_files() {
     let a = load("test-faction-a.toml", FACTION_A);
     let b = load("test-faction-b.toml", FACTION_B);
-    let (game, _) =
-        Match::from_armies(MatchSettings::default(), &a, &b, &mut SeededDice::new(7)).unwrap();
+    let field = content::parse_map("test-field.toml", TEST_FIELD).unwrap();
+    let (game, _) = Match::from_armies(
+        MatchSettings::default(),
+        &field,
+        &a,
+        &b,
+        &mut SeededDice::new(7),
+    )
+    .unwrap();
+    assert_eq!(game.battlefield().unwrap().name(), "Test Field");
     let roster: Vec<(Player, &str)> = game.units().iter().map(|u| (u.owner(), u.name())).collect();
     assert_eq!(
         roster,
