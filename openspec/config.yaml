@@ -35,6 +35,13 @@ context: |
   - Charge: an action that rolls 2 dice to move models into reach of one enemy unit, then fights it
   - Fight: the active unit's models within reach strike, then the opposing unit's survivors strike back
   - Withdraw: the only way out of combat; a move that ends beyond 1 m of every enemy and ends the activation
+  - Terrain piece: a solid on the battlefield from the map file, a convex outline raised to a height
+  - Height: how tall a model stands, from the bottom of its base to its top
+  - Elevation: how high above the ground the bottom of a model's base stands
+  - Sight points: the five points sight is checked to on a target model: head, chest and three base points
+  - Line of sight: a clear line from a model's eye to at least one sight point of a target model
+  - Cover: a visible target model with at least one sight line blocked by terrain; -1 to hit
+  - High ground: the shooter's base stands at least 2 m above the target's; +1 to hit
 
   Before proposing, read docs/vision.md (pillars, non-goals) and the GitHub issue
   for the intent; the ranked backlog is the sub-issue order of the milestone issue
