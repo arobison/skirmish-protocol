@@ -41,7 +41,7 @@ A model's position SHALL be any point on the battlefield given to a tenth of a m
 - **THEN** the model's position is (12.3, 4.7)
 
 ### Requirement: Distance is measured between base edges
-The distance between two models SHALL be the shortest distance between the edges of their bases, and "within" a distance SHALL include exactly that distance. Why: big bases reach further, as on a tabletop, and measuring to the exact edge avoids rounding arguments.
+The distance between two models SHALL be the shortest distance between the edges of their bases, with "within" a distance including exactly that distance. Why: big bases reach further, as on a tabletop, and measuring to the exact edge avoids rounding arguments.
 
 #### Scenario: Exactly 2 m apart
 - **GIVEN** two models with 1 m bases whose centers are 3 m apart
