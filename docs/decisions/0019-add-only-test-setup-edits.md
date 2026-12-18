@@ -1,6 +1,6 @@
 # 0019. Let add-only setup edits to approved scenario tests pass
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-18
 - Decided by: Austin
 - Enforced by: `scripts/checks/lib.js` (`isAddOnlyEdit`, `protectedTestEdits`), run by `judge-check.yml` and the risk tier check
