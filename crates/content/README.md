@@ -12,7 +12,7 @@ The crate does no file I/O, so it runs on the server and in WebAssembly. The cal
 
 ## Lengths
 
-Lengths (bases, map sizes, zone corners, objective positions) are in meters, with at most one decimal place: `1`, `1.0`, `0.1` and `60.7` are lengths; `1.25` is a problem. The rules crate stores them as whole tenths of a meter (ADR 0016). This crate is the only place a float is read; it is converted to tenths at once.
+Lengths (bases, Move, map sizes, zone corners, objective positions) are in meters, with at most one decimal place: `1`, `1.0`, `0.1` and `60.7` are lengths; `1.25` is a problem. The rules crate stores them as whole tenths of a meter (ADR 0016). This crate is the only place a float is read; it is converted to tenths at once.
 
 ## Faction file format
 
@@ -56,6 +56,7 @@ name = "Command Team"
   ward = 5                        # optional; target number, 2 to 6
   health = 3                      # at least 1
   base = 1.2                      # base diameter in meters, at least 0.1
+  move = 6.0                      # Move in meters, at least 0.1
   weapons = ["Pistol", "Blade"]   # optional; names defined above
 
   [[units.models]]                # model entry 2: two troopers
@@ -64,6 +65,7 @@ name = "Command Team"
   armor = 4
   health = 1
   base = 1.0
+  move = 6.0
   weapons = ["Rifle"]
 ```
 
@@ -128,6 +130,7 @@ name = "Line Squad"
   armor = 4
   health = 1
   base = 1.0
+  move = 6.0
   weapons = ["Rifle"]
 "#;
 

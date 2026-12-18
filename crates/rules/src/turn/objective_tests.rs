@@ -39,7 +39,8 @@ fn field() -> Battlefield {
 /// the power to destroy. Every model stands near the left edge, more than
 /// 15 m from any objective.
 fn on_field(rounds: u32, a: &[usize], b: &[usize]) -> Match {
-    let trooper = ModelProfile::new(4, 4, None, 1, Tenths::meters(1), vec![]).unwrap();
+    let trooper =
+        ModelProfile::new(4, 4, None, 1, Tenths::meters(1), Tenths::meters(6), vec![]).unwrap();
     let mut units = Vec::new();
     for (owner, sizes) in [(A, a), (B, b)] {
         for &n in sizes {

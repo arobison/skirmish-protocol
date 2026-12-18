@@ -29,6 +29,12 @@ context: |
   - Objective: a named point on the battlefield, set by the map file, that players score for controlling
   - Control range: how close (3 m) a model's base must be to an objective to count toward it
   - Score: the points a player has earned from objectives so far in a match
+  - Reach: how close (1 m) a model must be to an enemy model to fight it
+  - In combat: a unit with any model within reach of an enemy model
+  - Close-combat weapon: a weapon used in fights; Ranged weapon: a weapon used for shooting
+  - Charge: an action that rolls 2 dice to move models into reach of one enemy unit, then fights it
+  - Fight: the active unit's models within reach strike, then the opposing unit's survivors strike back
+  - Withdraw: the only way out of combat; a move that ends beyond 1 m of every enemy and ends the activation
 
   Before proposing, read docs/vision.md (pillars, non-goals) and the GitHub issue
   for the intent; the ranked backlog is the sub-issue order of the milestone issue

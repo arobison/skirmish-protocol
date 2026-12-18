@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use rules::army::{Army, InvalidStat, ModelProfile, Stat, UnitProfile, WeaponProfile};
-use rules::battlefield::{MIN_BASE, Tenths};
+use rules::battlefield::{MIN_BASE, MIN_MOVE, Tenths};
 use toml::{Table, Value};
 
 mod map;
@@ -115,6 +115,7 @@ const MODEL_KEYS: &[&str] = &[
     "ward",
     "health",
     "base",
+    "move",
     "weapons",
 ];
 
@@ -393,11 +394,20 @@ impl Walk<'_> {
         let ward = self.number(location, entry, "ward", Stat::Ward);
         let health = self.required(location, entry, "health", Stat::Health);
         let base = self.length_field(location, entry, "base", "base", MIN_BASE);
+        let move_distance = self.length_field(location, entry, "move", "Move", MIN_MOVE);
         let carried = self.carried(location, entry.get("weapons"), weapons);
         let count = usize::try_from(count.ok()?.unwrap_or(1)).ok()?;
-        let model = ModelProfile::new(resilience?, armor?, ward.ok()?, health?, base?, carried?)
-            .map_err(|e| self.invalid(location, e))
-            .ok()?;
+        let model = ModelProfile::new(
+            resilience?,
+            armor?,
+            ward.ok()?,
+            health?,
+            base?,
+            move_distance?,
+            carried?,
+        )
+        .map_err(|e| self.invalid(location, e))
+        .ok()?;
         Some((count, model))
     }
 

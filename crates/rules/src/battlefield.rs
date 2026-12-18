@@ -43,6 +43,9 @@ pub const MIN_BATTLEFIELD_SIZE: Tenths = Tenths::meters(1);
 /// The smallest base diameter: 0.1 m.
 pub const MIN_BASE: Tenths = Tenths(1);
 
+/// The smallest Move a model can have: 0.1 m.
+pub const MIN_MOVE: Tenths = Tenths(1);
+
 /// A point on the battlefield, in tenths of a meter from the corner where
 /// player A's side begins: `x` across, `y` up the battlefield.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
@@ -124,6 +127,82 @@ pub fn distance(a: Footprint, b: Footprint) -> Tenths {
     let gap = a.center_distance_squared(b).isqrt() - a.radii(b);
     let tenths = gap.max(0).div_euclid(2);
     Tenths(i32::try_from(tenths).unwrap_or(i32::MAX))
+}
+
+/// The length of a path from `start` through each of `points` in turn, in
+/// tenths of a meter, with each straight leg rounded up to the next tenth
+/// (ADR 0017). Every rule that measures a path uses this function. Exact
+/// for any positions: the arithmetic is in `i128`.
+pub fn path_length(start: Position, points: &[Position]) -> i128 {
+    let mut from = start;
+    let mut total: i128 = 0;
+    for &to in points {
+        total += leg_length(from, to);
+        from = to;
+    }
+    total
+}
+
+/// One straight leg's length in tenths, rounded up to the next tenth.
+fn leg_length(from: Position, to: Position) -> i128 {
+    let dx = i128::from(to.x.0) - i128::from(from.x.0);
+    let dy = i128::from(to.y.0) - i128::from(from.y.0);
+    let squared = dx * dx + dy * dy;
+    let root = squared.isqrt();
+    if root * root == squared {
+        root
+    } else {
+        root + 1
+    }
+}
+
+/// Whether a base of diameter `base`, moving in a straight line with its
+/// center from `from` to `to`, passes through any part of `other`.
+/// Touching `other` on the way is not crossing it.
+///
+/// Exact for any positions and bases: it compares squared distances in
+/// half-tenths, widening to 256 bits where a product could pass `i128`.
+pub fn leg_crosses(base: Tenths, from: Position, to: Position, other: Footprint) -> bool {
+    let half = |t: Tenths| 2 * i128::from(t.0);
+    let (ax, ay) = (half(from.x), half(from.y));
+    let (bx, by) = (half(to.x), half(to.y));
+    let (cx, cy) = (half(other.center.x), half(other.center.y));
+    // A diameter in tenths is the radius in half-tenths.
+    let reach = i128::from(base.0) + i128::from(other.base.0);
+    let reach_squared = (reach * reach) as u128;
+    let (dx, dy) = (bx - ax, by - ay);
+    let (wx, wy) = (cx - ax, cy - ay);
+    let length_squared = dx * dx + dy * dy;
+    let along = wx * dx + wy * dy;
+    if along <= 0 {
+        // The nearest point of the leg is its start.
+        return ((wx * wx + wy * wy) as u128) < reach_squared;
+    }
+    if along >= length_squared {
+        // The nearest point of the leg is its end.
+        let (vx, vy) = (cx - bx, cy - by);
+        return ((vx * vx + vy * vy) as u128) < reach_squared;
+    }
+    // The nearest point is inside the leg: the squared distance to the line
+    // is cross² / length², so compare cross² with reach² × length².
+    let cross = (dx * wy - dy * wx).unsigned_abs();
+    wide_mul(cross, cross) < wide_mul(reach_squared, length_squared as u128)
+}
+
+/// The full 256-bit product of two `u128`s, as (high, low) halves, which
+/// compare in the right order as a tuple.
+fn wide_mul(a: u128, b: u128) -> (u128, u128) {
+    const LOW: u128 = u64::MAX as u128;
+    let (a_hi, a_lo) = (a >> 64, a & LOW);
+    let (b_hi, b_lo) = (b >> 64, b & LOW);
+    let lo_lo = a_lo * b_lo;
+    let hi_lo = a_hi * b_lo;
+    let lo_hi = a_lo * b_hi;
+    let hi_hi = a_hi * b_hi;
+    let middle = (lo_lo >> 64) + (hi_lo & LOW) + (lo_hi & LOW);
+    let low = (lo_lo & LOW) | (middle << 64);
+    let high = hi_hi + (hi_lo >> 64) + (lo_hi >> 64) + (middle >> 64);
+    (high, low)
 }
 
 /// Whether a unit's models form one connected group, where two models are
@@ -657,6 +736,85 @@ mod tests {
     #[test]
     fn one_model_alone() {
         assert_eq!(controller(0, 1), Some(Player::B));
+    }
+
+    #[test]
+    fn path_legs_round_up_one_at_a_time() {
+        let at = |x, y| Position::new(x, y);
+        // 3-4-5 legs are exact; a 1 m by 1 m diagonal (1.414... m) counts
+        // as 1.5 m.
+        assert_eq!(path_length(at(100, 100), &[at(130, 140), at(140, 140)]), 60);
+        assert_eq!(path_length(at(100, 100), &[at(110, 110)]), 15);
+        // Two diagonals round up twice: 1.5 + 1.5, not 2.9 rounded once.
+        assert_eq!(path_length(at(0, 0), &[at(10, 10), at(20, 20)]), 30);
+        assert_eq!(path_length(at(50, 50), &[]), 0);
+    }
+
+    #[test]
+    fn crossing_and_touching_on_a_leg() {
+        let enemy = trooper(120, 100);
+        let one = Tenths::meters(1);
+        let crosses = |from: (i32, i32), to: (i32, i32), other| {
+            leg_crosses(
+                one,
+                Position::new(from.0, from.1),
+                Position::new(to.0, to.1),
+                other,
+            )
+        };
+        assert!(crosses((100, 100), (160, 100), enemy));
+        // Passing 1 m from its center: the bases touch, which is allowed.
+        assert!(!crosses((100, 110), (160, 110), enemy));
+        assert!(crosses((100, 109), (160, 109), enemy));
+        // Stopping short, so the nearest point is the end of the leg.
+        assert!(!crosses((100, 100), (110, 100), enemy));
+        assert!(crosses((100, 100), (111, 100), enemy));
+        // A leg of no length is a base standing still.
+        assert!(!crosses((100, 100), (100, 100), enemy));
+    }
+
+    // The `i128` worst case from the design: the largest positions and
+    // bases the types allow, where squared terms pass `i128` and the
+    // comparison has to widen.
+    #[test]
+    fn crossing_math_has_no_overflow_at_the_extremes() {
+        let (min, max) = (i32::MIN, i32::MAX);
+        let long = (Position::new(min, 0), Position::new(max, 0));
+        let huge = |y| Footprint::new(Position::new(0, y), Tenths(max - 1));
+        // Reach is 1 + (max - 1) diameters = 2,147,483,656 half-tenths, so
+        // a center 1,073,741,828 tenths off the leg touches it exactly.
+        let base = Tenths(10);
+        assert!(!leg_crosses(base, long.0, long.1, huge(1_073_741_828)));
+        assert!(leg_crosses(base, long.0, long.1, huge(1_073_741_827)));
+        assert!(!leg_crosses(base, long.0, long.1, huge(min)));
+        let corner_to_corner = (Position::new(min, min), Position::new(max, max));
+        let far = Footprint::new(Position::new(max, min), Tenths(1));
+        assert!(!leg_crosses(
+            Tenths(1),
+            corner_to_corner.0,
+            corner_to_corner.1,
+            far
+        ));
+        assert!(leg_crosses(
+            Tenths(max),
+            corner_to_corner.0,
+            corner_to_corner.1,
+            trooper(0, 0)
+        ));
+        // The longest single leg: its length is the exact square root,
+        // rounded up.
+        let length = path_length(corner_to_corner.0, &[corner_to_corner.1]);
+        let side = i128::from(max) - i128::from(min);
+        let squared = 2 * side * side;
+        assert!((length - 1) * (length - 1) < squared && squared <= length * length);
+    }
+
+    #[test]
+    fn wide_products_compare_in_order() {
+        assert_eq!(wide_mul(u128::MAX, u128::MAX), (u128::MAX - 1, 1));
+        assert_eq!(wide_mul(1 << 64, 1 << 64), (1, 0));
+        assert_eq!(wide_mul(3, 5), (0, 15));
+        assert!(wide_mul(u128::MAX, 2) > wide_mul(u128::MAX, 1));
     }
 
     #[test]
