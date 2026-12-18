@@ -366,7 +366,9 @@ impl Army {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::attack::{Attack, InvalidInput, TargetUnit, Weapon, resolve_attack};
+    use crate::attack::{
+        Attack, Attacker, InvalidInput, Reach, TargetModel, Weapon, resolve_attack,
+    };
     use crate::battlefield::{Battlefield, Position, Zone};
     use crate::dice::ScriptedDice;
     use crate::turn::{Match, MatchSettings, Player, UnitId};
@@ -651,53 +653,65 @@ mod tests {
     #[test]
     fn attack_resolution_agrees_on_boundaries() {
         fn attack_accepts(stat: Stat, value: i32) -> bool {
-            let mut a = Attack {
-                attacking_models: 1,
-                weapon: Weapon {
-                    attacks: 1,
-                    accuracy: 4,
-                    power: 4,
-                    penetration: 0,
-                    damage: 1,
-                },
-                target: TargetUnit {
-                    resilience: 4,
-                    armor: 4,
-                    ward: None,
-                    model_health: vec![1],
-                },
-                target_in_cover: false,
-                attacker_on_high_ground: false,
+            let mut weapon = Weapon {
+                attacks: 1,
+                accuracy: 4,
+                power: 4,
+                penetration: 0,
+                damage: 1,
+            };
+            let mut model = TargetModel {
+                resilience: 4,
+                armor: 4,
+                ward: None,
+                health: 1,
+            };
+            let mut attacking_models = 1;
+            match stat {
+                Stat::Attacks => weapon.attacks = value,
+                Stat::Accuracy => weapon.accuracy = value,
+                Stat::Power => weapon.power = value,
+                Stat::Penetration => weapon.penetration = value,
+                Stat::Damage => weapon.damage = value,
+                Stat::Resilience => model.resilience = value,
+                Stat::Armor => model.armor = value,
+                Stat::Ward => model.ward = Some(value),
+                Stat::Health => model.health = value,
+                Stat::Count => attacking_models = value,
+            }
+            let reach = vec![Reach {
+                target: 0,
+                clear_lines: 5,
+                nearness: 0,
+                in_cover: false,
+                high_ground: false,
+            }];
+            let a = Attack {
+                attackers: (0..attacking_models.max(0))
+                    .map(|_| Attacker {
+                        weapon: weapon.clone(),
+                        reach: reach.clone(),
+                    })
+                    .collect(),
+                target: vec![model],
                 extra_hit_modifiers: vec![],
                 extra_harm_modifiers: vec![],
             };
-            match stat {
-                Stat::Attacks => a.weapon.attacks = value,
-                Stat::Accuracy => a.weapon.accuracy = value,
-                Stat::Power => a.weapon.power = value,
-                Stat::Penetration => a.weapon.penetration = value,
-                Stat::Damage => a.weapon.damage = value,
-                Stat::Resilience => a.target.resilience = value,
-                Stat::Armor => a.target.armor = value,
-                Stat::Ward => a.target.ward = Some(value),
-                Stat::Health => a.target.model_health = vec![value],
-                Stat::Count => a.attacking_models = value,
-            }
             // Enough dice for any valid attack built here.
             let mut dice = ScriptedDice::new(&[1; 128]);
             match resolve_attack(&a, &mut dice) {
                 Ok(_) => true,
                 Err(
                     InvalidInput::TargetModelOutOfHealth { .. }
-                    | InvalidInput::AttackingModels(_)
-                    | InvalidInput::Attacks(_)
-                    | InvalidInput::Accuracy(_)
-                    | InvalidInput::Power(_)
-                    | InvalidInput::Penetration(_)
-                    | InvalidInput::Damage(_)
-                    | InvalidInput::Resilience(_)
-                    | InvalidInput::Armor(_)
-                    | InvalidInput::Ward(_),
+                    | InvalidInput::NoAttackingModels
+                    | InvalidInput::Attacks { .. }
+                    | InvalidInput::Accuracy { .. }
+                    | InvalidInput::Power { .. }
+                    | InvalidInput::Penetration { .. }
+                    | InvalidInput::Damage { .. }
+                    | InvalidInput::Resilience { .. }
+                    | InvalidInput::Armor { .. }
+                    | InvalidInput::Ward { .. },
                 ) => false,
                 Err(e) => panic!("unexpected rejection: {e}"),
             }

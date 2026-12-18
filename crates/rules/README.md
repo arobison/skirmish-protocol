@@ -2,7 +2,7 @@
 
 The game's rules core: a pure, integer-only Rust library with no I/O, networking or rendering. It runs natively on the authoritative server and as WebAssembly in the browser, and both compute identical results from the same inputs and dice seed.
 
-This crate implements the OpenSpec changes `add-attack-resolution` (capabilities `dice` and `attack-resolution`), `add-turn-sequence` (capability `turn-sequence`), the rules half of `add-army-data` (capability `army-data`; faction files are parsed by `crates/content`), the rules half of `add-battlefield` (capabilities `battlefield` and `deployment`; map files are parsed by `crates/content`), `add-movement` (capability `movement`, the two-action budget in `turn-sequence` and the Move in `army-data`), the rules half of `add-objectives` (capability `objectives` and the score-decided match end in `turn-sequence`), the rules half of `add-line-of-sight` (capability `line-of-sight` and the Height in `army-data`; terrain in map files is parsed by `crates/content`) and `add-terrain-movement` (climbing and levels in `movement`, 3D distance in `battlefield` and `objectives`, elevation set by moves in `line-of-sight`, and ground-only placement in `deployment`).
+This crate implements the OpenSpec changes `add-attack-resolution` (capabilities `dice` and `attack-resolution`), `add-turn-sequence` (capability `turn-sequence`), the rules half of `add-army-data` (capability `army-data`; faction files are parsed by `crates/content`), the rules half of `add-battlefield` (capabilities `battlefield` and `deployment`; map files are parsed by `crates/content`), `add-movement` (capability `movement`, the two-action budget in `turn-sequence` and the Move in `army-data`), the rules half of `add-objectives` (capability `objectives` and the score-decided match end in `turn-sequence`), the rules half of `add-line-of-sight` (capability `line-of-sight` and the Height in `army-data`; terrain in map files is parsed by `crates/content`) and `add-terrain-movement` (climbing and levels in `movement`, 3D distance in `battlefield` and `objectives`, elevation set by moves in `line-of-sight`, and ground-only placement in `deployment`) and `add-mixed-unit-attacks` (per-model targets, one attack at a time and most-visible-then-nearest allocation in `attack-resolution`).
 
 ## Public API
 
@@ -14,10 +14,12 @@ This crate implements the OpenSpec changes `add-attack-resolution` (capabilities
 
 ### `rules::attack`
 
-- `resolve_attack(&Attack, &mut impl Dice) -> Result<AttackResult, InvalidInput>`: makes every hit roll, then a harm roll per hit, then one save at a time per harm, applying damage after each failed save and stopping once the target is destroyed.
-- `Attack`: the attacking model count, the `Weapon` (Attacks, Accuracy, Power, Penetration, Damage), the `TargetUnit` (Resilience, Armor, optional Ward, current Health of each model), the cover and high ground flags, and extra hit and harm modifiers. Target numbers are stored as the number before the `+`, so `accuracy: 3` means 3+.
-- `AttackResult`: the roll `log` (each `RollEntry` gives its step, natural value, net modifier, modified value, number needed, outcome and, for a failed save, the damage dealt), the `Totals` (hits, harms, failed saves, Health removed without excess, models destroyed), and each model's Health afterwards.
-- `InvalidInput`: returned, with no dice rolled, when an input is out of range. Its message names the bad input.
+- `resolve_attack(&Attack, &mut impl Dice) -> Result<AttackResult, InvalidInput>`: resolves one attack at a time (ADR 0022), attacking model by attacking model in unit order and each of its weapon's Attacks in turn. Each attack picks its target model, rolls to hit with that pair's cover and high ground, to harm against the model's Resilience if it hit, and to save with the model's Armor and Ward if it harmed, applying damage before the next attack picks. It stops once the target is destroyed.
+- Which model an attack picks: of the surviving models the attacking model may hit, the one with the most clear sight lines, then the nearest, then the least Health left, then the first in unit order. An attack whose attacking model may hit no surviving model is lost and rolls nothing.
+- `Attack`: the `attackers` (each an `Attacker` with its `Weapon`, of Attacks, Accuracy, Power, Penetration and Damage, and its `reach`), the `target` models (each a `TargetModel` with Resilience, Armor, optional Ward and current Health), and extra hit and harm modifiers. Target numbers are stored as the number before the `+`, so `accuracy: 3` means 3+.
+- `Reach`: one target model an attacking model may hit, by index into `target`, with its `clear_lines` (0 to 5 from the sight query; close combat passes 5), a `nearness` key where smaller is nearer (the caller passes the shared distance comparison key; this module never measures), and the `in_cover` and `high_ground` flags for that pair. The caller decides what each attacking model may hit: shooting passes the models it can see, close combat the models in reach.
+- `AttackResult`: the roll `log` (each `RollEntry` gives its attacking model, target model, step, natural value, net modifier, modified value, number needed, outcome and, for a failed save, the damage dealt), the `Totals` (hits, harms, failed saves, Health removed without excess, models destroyed), and each model's Health afterwards.
+- `InvalidInput`: returned, with no dice rolled, when an input is out of range, including a reach that names a model not in the target or names one twice. Its message names the bad input and the attacking or target model it belongs to.
 - Helpers: `harm_needed(power, resilience)`, `save_needed(armor, penetration, ward)` and `net_modifier(modifiers)`.
 
 ### `rules::army`
@@ -80,15 +82,17 @@ A match replays exactly from its settings, units, dice seed and list of orders.
 ## Example
 
 ```rust
-use rules::attack::{Attack, TargetUnit, Weapon, resolve_attack};
+use rules::attack::{Attack, Attacker, Reach, TargetModel, Weapon, resolve_attack};
 use rules::dice::SeededDice;
 
+// Every attacking model may hit every target model, all in cover with 5 clear lines.
+let reach: Vec<Reach> = (0..10)
+    .map(|target| Reach { target, clear_lines: 5, nearness: 100, in_cover: true, high_ground: false })
+    .collect();
+let weapon = Weapon { attacks: 2, accuracy: 3, power: 4, penetration: 1, damage: 1 };
 let attack = Attack {
-    attacking_models: 5,
-    weapon: Weapon { attacks: 2, accuracy: 3, power: 4, penetration: 1, damage: 1 },
-    target: TargetUnit { resilience: 4, armor: 3, ward: None, model_health: vec![1; 10] },
-    target_in_cover: true,
-    attacker_on_high_ground: false,
+    attackers: vec![Attacker { weapon, reach }; 5],
+    target: vec![TargetModel { resilience: 4, armor: 3, ward: None, health: 1 }; 10],
     extra_hit_modifiers: vec![],
     extra_harm_modifiers: vec![],
 };
