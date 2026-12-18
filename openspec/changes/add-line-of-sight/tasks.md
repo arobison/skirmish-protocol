@@ -3,8 +3,8 @@
 ## 1. Data
 
 - [x] 1.1 Add `height` to `ModelProfile` and a required `height` key to faction files; add `height = 2.0` to fixtures and tests; verify with tests for "Trooper and walker heights", "Missing Height" and "Height of 0 or too precise", and that existing tests pass
-- [ ] 1.2 Add `[[terrain]]` to map files and `TerrainPiece` to `Battlefield`; verify with tests for "One ruin", "Open field", "Overlapping pieces", "L-shaped outline", "Corner past the edge", "Corner on the edge" and "Two corners and no height"
-- [ ] 1.3 Add `elevation` to models (always 0); verify with "Deployed on the ground"
+- [x] 1.2 Add `[[terrain]]` to map files and `TerrainPiece` to `Battlefield`; verify with tests for "One ruin", "Open field", "Overlapping pieces", "L-shaped outline", "Corner past the edge", "Corner on the edge" and "Two corners and no height"
+- [x] 1.3 Add `elevation` to models (always 0); verify with "Deployed on the ground"
 
 ## 2. Sight geometry
 

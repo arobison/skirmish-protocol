@@ -141,16 +141,25 @@ pub struct Model {
     profile: ModelProfile,
     health: i32,
     position: Option<Position>,
+    elevation: Tenths,
 }
 
 impl Model {
-    /// A model at the full Health its profile gives, not yet placed.
+    /// A model at the full Health its profile gives, not yet placed, on
+    /// the ground.
     fn new(profile: &ModelProfile) -> Self {
         Self {
             health: profile.health(),
             profile: profile.clone(),
             position: None,
+            elevation: Tenths(0),
         }
+    }
+
+    /// How high above the ground the bottom of the model's base stands.
+    /// Always 0 until a rule lets models climb (spec: `line-of-sight`).
+    pub fn elevation(&self) -> Tenths {
+        self.elevation
     }
 
     /// Where the center of the model's base stands, or `None` before its

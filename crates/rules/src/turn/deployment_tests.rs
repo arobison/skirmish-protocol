@@ -424,6 +424,17 @@ fn placed_between_whole_meters() {
     assert_eq!(position, Some(Position::new(123, 47)));
 }
 
+// Requirement from `line-of-sight`: Models stand at an elevation
+
+#[test]
+fn deployed_on_the_ground() {
+    let mut game = deploying(&[1], &[1], A);
+    ok(&mut game, place(A, 0, &[(120, 40)]));
+    let model = &game.unit(UnitId(0)).unwrap().models()[0];
+    assert_eq!(model.position(), Some(Position::new(120, 40)));
+    assert_eq!(model.elevation(), Tenths(0));
+}
+
 /// A match where player A has placed one 1 m base at (10, 5), and it is
 /// player A's placement again.
 fn one_model_at_10_5() -> Match {

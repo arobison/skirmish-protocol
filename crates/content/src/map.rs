@@ -1,16 +1,20 @@
 //! Map files: the battlefield's size, deployment zones and objectives
 //! (specs: `battlefield`, `objectives`).
 
-use rules::battlefield::{Battlefield, MIN_BATTLEFIELD_SIZE, Objective, Position, Tenths, Zone};
+use rules::battlefield::{
+    Battlefield, InvalidTerrain, MIN_BATTLEFIELD_SIZE, MIN_TERRAIN_HEIGHT, Objective, Position,
+    Tenths, TerrainPiece, Zone,
+};
 use rules::turn::Player;
 use toml::{Table, Value};
 
 use crate::{Problem, Walk, malformed};
 
-const MAP_KEYS: &[&str] = &["name", "width", "depth", "zones", "objectives"];
+const MAP_KEYS: &[&str] = &["name", "width", "depth", "zones", "objectives", "terrain"];
 const ZONES_KEYS: &[&str] = &["a", "b"];
 const ZONE_KEYS: &[&str] = &["min", "max"];
 const OBJECTIVE_KEYS: &[&str] = &["name", "at"];
+const TERRAIN_KEYS: &[&str] = &["name", "corners", "height"];
 
 /// Reads one map file into its battlefield.
 ///
@@ -65,6 +69,12 @@ impl Walk<'_> {
             width,
             depth,
         );
+        let terrain = self.terrain(
+            top.get("terrain"),
+            explained.contains(&"terrain"),
+            width,
+            depth,
+        );
         let [zone_a, zone_b] = zones;
         let (zone_a, zone_b) = (zone_a?, zone_b?);
         if zone_a.overlaps(&zone_b) {
@@ -79,10 +89,126 @@ impl Walk<'_> {
             return None;
         }
         let objectives = objectives?;
+        let terrain = terrain?;
         Battlefield::new(name?, width?, depth?, zone_a, zone_b)
             .and_then(|field| field.with_objectives(objectives))
+            .and_then(|field| field.with_terrain(terrain))
             .map_err(|e| self.problem(&[], e.to_string()))
             .ok()
+    }
+
+    /// Every terrain piece, or `None` if any has a problem. A map may list
+    /// none. `explained` is true when a misspelled key already accounts for
+    /// the whole list being missing.
+    fn terrain(
+        &mut self,
+        value: Option<&Value>,
+        explained: bool,
+        width: Option<Tenths>,
+        depth: Option<Tenths>,
+    ) -> Option<Vec<TerrainPiece>> {
+        let tables = match value {
+            None if explained => return None,
+            None => Vec::new(),
+            Some(value) => self.table_list(&["terrain".to_owned()], "terrain", value)?,
+        };
+        let mut pieces = Some(Vec::new());
+        for (i, fields) in tables.into_iter().enumerate() {
+            let piece = self.terrain_piece(i + 1, fields, width, depth);
+            pieces = pieces.zip(piece).map(|(mut list, piece)| {
+                list.push(piece);
+                list
+            });
+        }
+        pieces
+    }
+
+    /// One terrain piece, numbered from 1 in problems.
+    fn terrain_piece(
+        &mut self,
+        number: usize,
+        fields: &Table,
+        width: Option<Tenths>,
+        depth: Option<Tenths>,
+    ) -> Option<TerrainPiece> {
+        let location = [match fields.get("name") {
+            Some(Value::String(name)) => format!("terrain piece {number} {name:?}"),
+            _ => format!("terrain piece {number}"),
+        }];
+        let explained = self.unknown_keys_suggesting(&location, fields, TERRAIN_KEYS);
+        let name = if explained.contains(&"name") {
+            None
+        } else {
+            self.text(&location, fields, "name", "the terrain piece's name")
+        };
+        let corners = match fields.get("corners") {
+            None if explained.contains(&"corners") => None,
+            None => {
+                self.problem(&location, "corners is missing");
+                None
+            }
+            Some(value) => self.outline(&location, value, width, depth),
+        };
+        let height = if explained.contains(&"height") {
+            None
+        } else {
+            self.length_field(&location, fields, "height", "height", MIN_TERRAIN_HEIGHT)
+        };
+        TerrainPiece::new(name?, corners?, height?)
+            .map_err(|e| self.problem(&location, e.to_string()))
+            .ok()
+    }
+
+    /// A terrain piece's corners, or `None` after reporting a problem with
+    /// them: a corner that is not a length pair, fewer than 3 corners, an
+    /// outline that is not convex, or a corner off the battlefield.
+    fn outline(
+        &mut self,
+        location: &[String],
+        value: &Value,
+        width: Option<Tenths>,
+        depth: Option<Tenths>,
+    ) -> Option<Vec<Position>> {
+        let Some(items) = value.as_array() else {
+            self.problem(location, "corners must be a list of corners [x, y]");
+            return None;
+        };
+        let mut corners = Some(Vec::new());
+        for (i, item) in items.iter().enumerate() {
+            let corner = self.point(location, &format!("corner {}", i + 1), item);
+            corners = corners.zip(corner).map(|(mut list, corner)| {
+                list.push(corner);
+                list
+            });
+        }
+        let corners = corners?;
+        // Checked here, with any height, so the outline's problem is
+        // reported even when the height has one too.
+        if let Err(e) = TerrainPiece::new("", corners.clone(), MIN_TERRAIN_HEIGHT) {
+            match e {
+                InvalidTerrain::TooFewCorners(_) | InvalidTerrain::NotConvex => {
+                    self.problem(location, e.to_string());
+                    return None;
+                }
+                InvalidTerrain::TooLow(_) => {}
+            }
+        }
+        if let (Some(width), Some(depth)) = (width, depth) {
+            let origin = Tenths(0);
+            let outside = corners
+                .iter()
+                .find(|c| c.x < origin || c.y < origin || c.x > width || c.y > depth);
+            if let Some(corner) = outside {
+                self.problem(
+                    location,
+                    format!(
+                        "the corner at {corner} lies outside the battlefield; the battlefield is {width} by {depth}"
+                    ),
+                );
+                return None;
+            }
+        }
+        Some(corners)
     }
 
     /// Every objective, or `None` if any has a problem or there are none.
