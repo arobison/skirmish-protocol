@@ -31,6 +31,48 @@ jobs:
       - name: Build rules for wasm32
         run: cargo build -p rules --target wasm32-unknown-unknown
 
+  # The browser client (ADR 0021, 0025). Skipped until web/ exists.
+  web:
+    name: Web client
+    runs-on: ubuntu-latest
+    if: hashFiles('web/package.json') != ''
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # The CLI must match the wasm-bindgen crate version in Cargo.lock.
+      - name: wasm-bindgen version
+        id: wb
+        run: echo "version=$(awk '/^name = "wasm-bindgen"$/{getline; gsub(/version = |"/, ""); print}' Cargo.lock)" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen-cli@${{ steps.wb.outputs.version }}
+      - name: Generated bridge types are current
+        run: |
+          cargo test -p web-bridge
+          git diff --exit-code -- web/src || { echo "::error::Generated TypeScript types are stale. Run cargo test -p web-bridge and commit web/src."; exit 1; }
+      - name: Install
+        working-directory: web
+        run: npm ci
+      - name: Build wasm bridge
+        working-directory: web
+        run: npm run build:wasm
+      - name: Typecheck
+        working-directory: web
+        run: npm run typecheck
+      - name: Test
+        working-directory: web
+        run: npm test
+      - name: Build
+        working-directory: web
+        run: npm run build
+
   backlog-scripts:
     name: Node script tests
     runs-on: ubuntu-latest

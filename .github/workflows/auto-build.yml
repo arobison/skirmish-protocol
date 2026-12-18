@@ -172,7 +172,7 @@ jobs:
             --max-turns ${{ env.MAX_TURNS }}
             --max-budget-usd ${{ env.MAX_BUDGET_USD }}
             --permission-mode acceptEdits
-            --allowedTools "Read,Edit,Write,Glob,Grep,TodoWrite,Skill,Bash(cargo:*),Bash(openspec:*),Bash(scripts/fitness/rules-crate-purity.sh),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git checkout -b:*),Bash(git add:*),Bash(git commit:*),Bash(git mv:*),Bash(git rm:*),Bash(git push -u origin auto-build/*),Bash(git push origin auto-build/*),Bash(gh pr view:*),Bash(gh pr comment:*),Bash(gh issue view:*),Bash(gh pr create:*),Bash(gh pr edit:*),Bash(gh pr ready:*),Bash(gh pr merge --auto --squash),Bash(ls:*),Bash(mkdir:*)"
+            --allowedTools "Read,Edit,Write,Glob,Grep,TodoWrite,Skill,Bash(cargo:*),Bash(npm ci:*),Bash(npm install:*),Bash(npm run:*),Bash(npm test:*),Bash(npx vitest:*),Bash(npx tsc:*),Bash(openspec:*),Bash(scripts/fitness/rules-crate-purity.sh),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git checkout -b:*),Bash(git add:*),Bash(git commit:*),Bash(git mv:*),Bash(git rm:*),Bash(git push -u origin auto-build/*),Bash(git push origin auto-build/*),Bash(gh pr view:*),Bash(gh pr comment:*),Bash(gh issue view:*),Bash(gh pr create:*),Bash(gh pr edit:*),Bash(gh pr ready:*),Bash(gh pr merge --auto --squash),Bash(ls:*),Bash(mkdir:*)"
             --disallowedTools "Bash(gh pr merge --admin:*),Bash(gh pr merge * --admin*),Bash(gh api:*),Bash(git push --force:*),Bash(git push -f:*),WebFetch,WebSearch"
           prompt: |
             You are the build agent for this repository. The OpenSpec change
@@ -225,7 +225,10 @@ jobs:
                `cargo clippy --workspace --all-targets -- -D warnings`,
                `cargo test --workspace`,
                `cargo build -p rules --target wasm32-unknown-unknown`,
-               `scripts/fitness/rules-crate-purity.sh`.
+               `scripts/fitness/rules-crate-purity.sh`,
+               and when `web/` exists, in `web/`: `npm ci`,
+               `npm run build:wasm`, `npm run typecheck`, `npm test` and
+               `npm run build` (ADR 0025).
             6. Verify: follow .agents/skills/openspec-verify-change/SKILL.md.
                Fix what it finds, then re-run it.
             7. Archive (integrate) only when verify reports no CRITICAL issues,

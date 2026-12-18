@@ -43,7 +43,7 @@ Skirmish Protocol is an original turn-based tactical battle game, built with spe
 
 **Cover the edges, not only the happy path.** For game rules that means natural 1s and 6s, exact table thresholds (doubles, halves, odd numbers), modifier caps, saves pushed past 6+, and empty or destroyed units. Before approving, ask which broken case would upset you most, and check that a scenario covers it.
 
-**Name each scenario's test after it.** Every scenario needs a test, and CI fails without one (ADR 0013). Name the `#[test]` fn after the scenario in snake case, with `+` as `plus` (`Armor pushed past 6+` → `armor_pushed_past_6_plus`), or put `// Scenario: <exact name>` on the line above `#[test]`. CI posts the scenario-to-test table on every PR.
+**Name each scenario's test after it.** Every scenario needs a test, and CI fails without one (ADR 0013). Name the `#[test]` fn after the scenario in snake case, with `+` as `plus` (`Armor pushed past 6+` → `armor_pushed_past_6_plus`), or put `// Scenario: <exact name>` on the line above `#[test]`. Browser client tests are Vitest tests in `web/**/*.test.ts`: put `// Scenario: <exact name>` on the line above `test(` or `it(`, or give the test the scenario's name (ADR 0025). CI posts the scenario-to-test table on every PR.
 
 **Record why.** Add a one-line "Why:" to any rule whose reason isn't obvious. Rules will be rebalanced, and the next change needs to know what a rule was protecting.
 
