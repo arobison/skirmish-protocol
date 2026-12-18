@@ -199,6 +199,64 @@ fn count_of_0() {
     );
 }
 
+// --- Unit size limit ---
+
+/// `SMALL` with the unit renamed "Horde", its entry's count line replaced by
+/// `first` and a second Rifle model entry with the count line `second`.
+fn horde(first: &str, second: &str) -> String {
+    let second_entry = format!(
+        "\n  [[units.models]]\n{second}  resilience = 4\n  armor = 4\n  health = 1\n  base = 1.0\n  move = 6.0\n  weapons = [\"Rifle\"]\n"
+    );
+    small_with("  count = 5\n", first).replace(r#"name = "Line Squad""#, r#"name = "Horde""#)
+        + &second_entry
+}
+
+#[test]
+fn exactly_20_models() {
+    let army = load("horde.toml", &horde("  count = 19\n", ""));
+    let unit = &army.units()[0];
+    assert_eq!(unit.name(), "Horde");
+    assert_eq!(unit.models().len(), 20);
+}
+
+// Scenario: 21 models across two entries
+#[test]
+fn twenty_one_models_across_two_entries() {
+    let shown = one_problem(
+        &horde("  count = 15\n", "  count = 6\n"),
+        &[r#"unit "Horde""#, "21 models"],
+    );
+    assert_eq!(
+        shown,
+        r#"test.toml: unit "Horde": the unit has 21 models, more than 20"#
+    );
+}
+
+#[test]
+fn mistyped_count() {
+    let shown = one_problem(
+        &small_with("count = 5", "count = 2000000000"),
+        &[r#"unit "Line Squad""#, "2000000000 models"],
+    );
+    assert_eq!(
+        shown,
+        r#"test.toml: unit "Line Squad": the unit has 2000000000 models, more than 20"#
+    );
+}
+
+#[test]
+fn oversized_unit_is_reported_with_other_problems() {
+    let text = small_with("count = 5", "count = 21").replace("health = 1", "health = 0");
+    let shown: Vec<String> = rejected(&text).iter().map(ToString::to_string).collect();
+    assert_eq!(
+        shown,
+        [
+            r#"test.toml: unit "Line Squad", model entry 1: Health 0 is below 1"#,
+            r#"test.toml: unit "Line Squad": the unit has 21 models, more than 20"#,
+        ]
+    );
+}
+
 #[test]
 fn negative_penetration() {
     one_problem(
