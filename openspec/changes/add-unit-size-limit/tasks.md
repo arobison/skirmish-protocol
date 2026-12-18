@@ -2,7 +2,7 @@
 
 ## 1. Rules
 
-- [ ] 1.1 Add `MAX_UNIT_MODELS` and `InvalidStat::UnitTooLarge` to `crates/rules/src/army.rs`, and refuse more than 20 models in `UnitProfile::new`; verify with a unit test at 20 and 21 models
+- [x] 1.1 Add `MAX_UNIT_MODELS` and `InvalidStat::UnitTooLarge` to `crates/rules/src/army.rs`, and refuse more than 20 models in `UnitProfile::new`; verify with a unit test at 20 and 21 models
 
 ## 2. Faction files
 

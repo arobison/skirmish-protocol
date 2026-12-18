@@ -106,6 +106,8 @@ pub enum InvalidStat {
     BaseTooSmall(Tenths),
     /// A Move is below [`MIN_MOVE`].
     MoveTooSmall(Tenths),
+    /// A unit has more models than [`MAX_UNIT_MODELS`]; holds its model total.
+    UnitTooLarge(usize),
 }
 
 impl fmt::Display for InvalidStat {
@@ -122,6 +124,12 @@ impl fmt::Display for InvalidStat {
             Self::ArmyHasNoUnits => write!(f, "the army has no units"),
             Self::BaseTooSmall(base) => write!(f, "base {base} is below {MIN_BASE}"),
             Self::MoveTooSmall(distance) => write!(f, "Move {distance} is below {MIN_MOVE}"),
+            Self::UnitTooLarge(models) => {
+                write!(
+                    f,
+                    "the unit has {models} models, more than {MAX_UNIT_MODELS}"
+                )
+            }
         }
     }
 }
@@ -273,6 +281,11 @@ impl ModelProfile {
     }
 }
 
+/// The most models a unit may have. Why: under alternating activation, one
+/// activation of an oversized unit moves a large part of an army while the
+/// other player waits.
+pub const MAX_UNIT_MODELS: usize = 20;
+
 /// A unit's name and its models, one entry per model.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct UnitProfile {
@@ -281,10 +294,13 @@ pub struct UnitProfile {
 }
 
 impl UnitProfile {
-    /// A unit, if it has at least one model.
+    /// A unit, if it has at least one model and at most [`MAX_UNIT_MODELS`].
     pub fn new(name: impl Into<String>, models: Vec<ModelProfile>) -> Result<Self, InvalidStat> {
         if models.is_empty() {
             return Err(InvalidStat::UnitHasNoModels);
+        }
+        if models.len() > MAX_UNIT_MODELS {
+            return Err(InvalidStat::UnitTooLarge(models.len()));
         }
         Ok(Self {
             name: name.into(),
@@ -548,6 +564,20 @@ mod tests {
         assert_eq!(
             Army::new("Nobody", vec![]),
             Err(InvalidStat::ArmyHasNoUnits)
+        );
+    }
+
+    #[test]
+    fn units_are_limited_to_20_models() {
+        assert_eq!(MAX_UNIT_MODELS, 20);
+        assert_eq!(squad("Horde", 20).models().len(), 20);
+        assert_eq!(
+            UnitProfile::new("Horde", vec![trooper(); 21]),
+            Err(InvalidStat::UnitTooLarge(21))
+        );
+        assert_eq!(
+            InvalidStat::UnitTooLarge(21).to_string(),
+            "the unit has 21 models, more than 20"
         );
     }
 
