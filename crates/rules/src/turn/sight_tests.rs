@@ -5,6 +5,7 @@
 //! put block nothing.
 
 use super::*;
+use crate::army::MAX_UNIT_MODELS;
 use crate::battlefield::{Tenths, TerrainPiece, Zone};
 use crate::dice::ScriptedDice;
 use crate::sight::{LineResult, Point3};
@@ -260,7 +261,8 @@ fn report_of_a_low_wall() {
 
 /// A match on a square battlefield `size` tenths each way with `terrain`:
 /// unit 0 (player A) is one model, the shooter; unit 1 (player B) is one
-/// model, the target; unit 2 (player B) has `others` models. Every model
+/// model, the target; units 2 on (player B) hold `others` models, at most
+/// `MAX_UNIT_MODELS` to a unit, filled in order. Every model
 /// has a 1 m base and Height `height` tenths, and none is placed.
 fn crowd_match(size: i32, terrain: Vec<TerrainPiece>, others: usize, height: i32) -> Match {
     let field = Battlefield::new(
@@ -278,8 +280,11 @@ fn crowd_match(size: i32, terrain: Vec<TerrainPiece>, others: usize, height: i32
         UnitSetup::from_profile(owner, &profile)
     };
     let mut units = vec![unit(Player::A, 1), unit(Player::B, 1)];
-    if others > 0 {
-        units.push(unit(Player::B, others));
+    let mut left = others;
+    while left > 0 {
+        let n = left.min(MAX_UNIT_MODELS);
+        units.push(unit(Player::B, n));
+        left -= n;
     }
     let mut dice = ScriptedDice::new(&[6, 1]);
     Match::setup(MatchSettings::default(), Some(&field), &units, &mut dice)
@@ -341,7 +346,14 @@ fn cost_grows_linearly_with_pieces_and_models() {
         put(&mut game, 0, 0, 100, 100);
         put(&mut game, 1, 0, 300, 100);
         for m in 0..others as u32 {
-            put(&mut game, 2, m, 10 + 12 * m as i32, 250);
+            let per_unit = MAX_UNIT_MODELS as u32;
+            put(
+                &mut game,
+                2 + m / per_unit,
+                m % per_unit,
+                10 + 12 * m as i32,
+                250,
+            );
         }
         let (report, tests) = game.sight_counting(SHOOTER, TARGET).unwrap();
         assert_eq!(results(&report), [CLEAR; 5]);

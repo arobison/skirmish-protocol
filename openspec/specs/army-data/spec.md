@@ -194,6 +194,24 @@ Every model entry SHALL give its Move in meters, at least 0.1 m and to one decim
 - **WHEN** one model entry gives Move 0 and another Move 6.25
 - **THEN** the file is rejected with two problems, each naming its model entry and Move
 
+### Requirement: Unit size limit
+A faction file SHALL be rejected if any unit has more than 20 models in total, counting every model entry in the unit. Why: under alternating activation, one activation of an oversized unit moves a large part of an army while the other player waits; the cap also stops a mistyped count from creating millions of models.
+
+#### Scenario: Exactly 20 models
+- **GIVEN** a unit "Horde" with one model entry of count 19 and one entry with no count
+- **WHEN** the file is loaded
+- **THEN** the file loads and "Horde" has 20 models
+
+#### Scenario: 21 models across two entries
+- **GIVEN** a unit "Horde" with one model entry of count 15 and one of count 6
+- **WHEN** the file is loaded
+- **THEN** the file is rejected with a problem naming "Horde" and its 21 models
+
+#### Scenario: Mistyped count
+- **GIVEN** a unit "Line Squad" with one model entry of count 2000000000
+- **WHEN** the file is loaded
+- **THEN** the file is rejected with a problem naming "Line Squad" and its 2000000000 models
+
 ### Requirement: Each model has a Height
 Every model entry SHALL give its Height in meters, at least 0.1 m and to one decimal place, or the faction file is rejected. Why: Height decides what a model can see over and what hides it, so it can't be left to a default.
 

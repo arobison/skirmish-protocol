@@ -71,7 +71,7 @@ name = "Command Team"
   weapons = ["Rifle"]
 ```
 
-All stats and counts must be whole numbers. A weapon name with spaces is quoted: `[weapons."Heavy Rifle"]`. Defining a weapon name twice makes the file unreadable TOML, so it is reported as a malformed-file problem that quotes the name.
+All stats and counts must be whole numbers. A unit may have at most 20 models in total, counted across all its model entries (`rules::army::MAX_UNIT_MODELS`); a larger unit is one problem at the unit that gives its total, and its models are never built. A weapon name with spaces is quoted: `[weapons."Heavy Rifle"]`. Defining a weapon name twice makes the file unreadable TOML, so it is reported as a malformed-file problem that quotes the name.
 
 ## Map file format
 

@@ -3,7 +3,9 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use rules::army::{Army, InvalidStat, ModelProfile, Stat, UnitProfile, WeaponProfile};
+use rules::army::{
+    Army, InvalidStat, MAX_UNIT_MODELS, ModelProfile, Stat, UnitProfile, WeaponProfile,
+};
 use rules::battlefield::{MIN_BASE, MIN_HEIGHT, MIN_MOVE, Tenths};
 use toml::{Table, Value};
 
@@ -366,28 +368,46 @@ impl Walk<'_> {
             self.problem(&location, "the unit has no models");
             return None;
         }
-        let mut models = Some(Vec::new());
+        // The total is summed before any model is built, so a mistyped count
+        // is reported without allocating its models.
+        let mut total = Some(0u64);
+        let mut built = Some(Vec::new());
         for (i, entry) in entries.into_iter().enumerate() {
             let mut entry_location = location.clone();
             entry_location.push(format!("model entry {}", i + 1));
-            let entry = self.model_entry(&entry_location, entry, weapons);
-            models = models.zip(entry).map(|(mut models, (count, model))| {
-                models.extend(std::iter::repeat_n(model, count));
-                models
+            let (count, model) = self.model_entry(&entry_location, entry, weapons);
+            total = total.zip(count).map(|(total, count)| total + count);
+            built = built.zip(count.zip(model)).map(|(mut built, entry)| {
+                built.push(entry);
+                built
             });
         }
-        UnitProfile::new(name?, models?)
+        if let Some(total) = total.filter(|&total| total > MAX_UNIT_MODELS as u64) {
+            let message = match usize::try_from(total) {
+                Ok(total) => InvalidStat::UnitTooLarge(total).to_string(),
+                // Only reachable where usize is 32 bits, such as WebAssembly.
+                Err(_) => format!("the unit has {total} models, more than {MAX_UNIT_MODELS}"),
+            };
+            self.problem(&location, message);
+            return None;
+        }
+        let models = built?
+            .into_iter()
+            .flat_map(|(count, model)| std::iter::repeat_n(model, count as usize))
+            .collect();
+        UnitProfile::new(name?, models)
             .map_err(|e| self.invalid(&location, e))
             .ok()
     }
 
-    /// One model entry: how many models it adds, and their profile.
+    /// One model entry: how many models it adds, and their profile. Each is
+    /// `None` if it has a problem, so a bad stat does not hide the count.
     fn model_entry(
         &mut self,
         location: &[String],
         entry: &Table,
         weapons: &BTreeMap<String, Option<WeaponProfile>>,
-    ) -> Option<(usize, ModelProfile)> {
+    ) -> (Option<u64>, Option<ModelProfile>) {
         self.unknown_keys(location, entry, MODEL_KEYS);
         let count = self.number(location, entry, "count", Stat::Count);
         let resilience = self.required(location, entry, "resilience", Stat::Resilience);
@@ -398,20 +418,25 @@ impl Walk<'_> {
         let move_distance = self.length_field(location, entry, "move", "Move", MIN_MOVE);
         let height = self.length_field(location, entry, "height", "Height", MIN_HEIGHT);
         let carried = self.carried(location, entry.get("weapons"), weapons);
-        let count = usize::try_from(count.ok()?.unwrap_or(1)).ok()?;
-        let model = ModelProfile::new(
-            resilience?,
-            armor?,
-            ward.ok()?,
-            health?,
-            base?,
-            move_distance?,
-            height?,
-            carried?,
-        )
-        .map_err(|e| self.invalid(location, e))
-        .ok()?;
-        Some((count, model))
+        // Count is checked to be at least 1, so it always fits a u64.
+        let count = count
+            .ok()
+            .and_then(|count| u64::try_from(count.unwrap_or(1)).ok());
+        let model = (|| {
+            ModelProfile::new(
+                resilience?,
+                armor?,
+                ward.ok()?,
+                health?,
+                base?,
+                move_distance?,
+                height?,
+                carried?,
+            )
+            .map_err(|e| self.invalid(location, e))
+            .ok()
+        })();
+        (count, model)
     }
 
     /// The weapons a model entry carries, each looked up by name.
