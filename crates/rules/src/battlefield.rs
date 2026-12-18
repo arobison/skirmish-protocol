@@ -129,6 +129,82 @@ pub fn distance(a: Footprint, b: Footprint) -> Tenths {
     Tenths(i32::try_from(tenths).unwrap_or(i32::MAX))
 }
 
+/// The length of a path from `start` through each of `points` in turn, in
+/// tenths of a meter, with each straight leg rounded up to the next tenth
+/// (ADR 0017). Every rule that measures a path uses this function. Exact
+/// for any positions: the arithmetic is in `i128`.
+pub fn path_length(start: Position, points: &[Position]) -> i128 {
+    let mut from = start;
+    let mut total: i128 = 0;
+    for &to in points {
+        total += leg_length(from, to);
+        from = to;
+    }
+    total
+}
+
+/// One straight leg's length in tenths, rounded up to the next tenth.
+fn leg_length(from: Position, to: Position) -> i128 {
+    let dx = i128::from(to.x.0) - i128::from(from.x.0);
+    let dy = i128::from(to.y.0) - i128::from(from.y.0);
+    let squared = dx * dx + dy * dy;
+    let root = squared.isqrt();
+    if root * root == squared {
+        root
+    } else {
+        root + 1
+    }
+}
+
+/// Whether a base of diameter `base`, moving in a straight line with its
+/// center from `from` to `to`, passes through any part of `other`.
+/// Touching `other` on the way is not crossing it.
+///
+/// Exact for any positions and bases: it compares squared distances in
+/// half-tenths, widening to 256 bits where a product could pass `i128`.
+pub fn leg_crosses(base: Tenths, from: Position, to: Position, other: Footprint) -> bool {
+    let half = |t: Tenths| 2 * i128::from(t.0);
+    let (ax, ay) = (half(from.x), half(from.y));
+    let (bx, by) = (half(to.x), half(to.y));
+    let (cx, cy) = (half(other.center.x), half(other.center.y));
+    // A diameter in tenths is the radius in half-tenths.
+    let reach = i128::from(base.0) + i128::from(other.base.0);
+    let reach_squared = (reach * reach) as u128;
+    let (dx, dy) = (bx - ax, by - ay);
+    let (wx, wy) = (cx - ax, cy - ay);
+    let length_squared = dx * dx + dy * dy;
+    let along = wx * dx + wy * dy;
+    if along <= 0 {
+        // The nearest point of the leg is its start.
+        return ((wx * wx + wy * wy) as u128) < reach_squared;
+    }
+    if along >= length_squared {
+        // The nearest point of the leg is its end.
+        let (vx, vy) = (cx - bx, cy - by);
+        return ((vx * vx + vy * vy) as u128) < reach_squared;
+    }
+    // The nearest point is inside the leg: the squared distance to the line
+    // is cross² / length², so compare cross² with reach² × length².
+    let cross = (dx * wy - dy * wx).unsigned_abs();
+    wide_mul(cross, cross) < wide_mul(reach_squared, length_squared as u128)
+}
+
+/// The full 256-bit product of two `u128`s, as (high, low) halves, which
+/// compare in the right order as a tuple.
+fn wide_mul(a: u128, b: u128) -> (u128, u128) {
+    const LOW: u128 = u64::MAX as u128;
+    let (a_hi, a_lo) = (a >> 64, a & LOW);
+    let (b_hi, b_lo) = (b >> 64, b & LOW);
+    let lo_lo = a_lo * b_lo;
+    let hi_lo = a_hi * b_lo;
+    let lo_hi = a_lo * b_hi;
+    let hi_hi = a_hi * b_hi;
+    let middle = (lo_lo >> 64) + (hi_lo & LOW) + (lo_hi & LOW);
+    let low = (lo_lo & LOW) | (middle << 64);
+    let high = hi_hi + (hi_lo >> 64) + (lo_hi >> 64) + (middle >> 64);
+    (high, low)
+}
+
 /// Whether a unit's models form one connected group, where two models are
 /// connected when they are within [`SPREAD_DISTANCE`] of each other. A unit
 /// of one model (or none) always does.
