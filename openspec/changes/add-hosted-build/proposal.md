@@ -35,7 +35,7 @@ None.
 
 - New `crates/server`: a Rust Worker (`worker` crate, wasm32 only) that serves the page and `/api/version`.
 - New `client/`, `deploy/wrangler.toml` and `scripts/deploy/`.
-- New workflow `.github/workflows/deploy.yml` and a wasm32 build step for `server` in `ci.yml`, added in this spec PR because a code PR may not touch `.github/` (ADR 0013). Both do nothing until the code exists; deploys also wait for the owner to set the repo variable `DEPLOY_ENABLED`.
+- New workflow `.github/workflows/deploy.yml` and a wasm32 build step for `server` in `ci.yml`, in their own tier-0 PR (#73), because neither a spec PR nor a code PR may touch `.github/` (ADR 0013). Both do nothing until the code exists; deploys also wait for the owner to set the repo variable `DEPLOY_ENABLED`.
 - Outside the repo, done by the owner only: a Cloudflare API token and account id as GitHub secrets, and turning deploys on.
 - Tier 2: new ADR, new external dependencies (`worker`, `wrangler`), a new public URL.
 - Refs #71.

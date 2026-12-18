@@ -31,10 +31,10 @@ ADRs this design relies on: 0002, 0003, 0006, 0013 (judges, scenario tests), 002
 - `/api/version` answers `200` JSON `{"build":"1a2b3c4"}`. Other `/api/*` answers `404` JSON `{"error":"not found"}`.
 - `/` and `/index.html`: the Worker fetches the asset through `ASSETS` and returns `stamp_page` of it, `Cache-Control: no-cache`. Everything else is served by Workers static assets directly.
 
-### Deploy workflow (in this spec PR)
+### Deploy workflow (its own tier-0 PR, #73)
 
 - `.github/workflows/deploy.yml` runs on push to `main` and `workflow_dispatch` (with an optional ref, for redeploying an earlier commit). Its one job runs only if `vars.DEPLOY_ENABLED == 'true'`; the live URL is the repo variable `DEPLOY_URL`. Steps: checkout, toolchain, `cargo test --workspace`, `scripts/deploy/build.sh`, `scripts/deploy/deploy.sh` with secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, then a smoke check that `curl`s `<url>/api/version` until it answers the new build (2 minutes max) and fails the run otherwise. `concurrency: deploy` with no cancel, so deploys run in commit order.
-- Before the code PR merges, `scripts/deploy/*.sh` don't exist, so the job must stay off; the owner sets the variable after the code PR merges and the secrets exist.
+- Neither a spec PR nor a code PR may change `.github/` (ADR 0013), so the workflow and CI's wasm32 `server` step merge in their own PR. Before the code PR merges, `scripts/deploy/*.sh` don't exist, so the job must stay off; the owner sets the variable after the code PR merges and the secrets exist.
 
 ### Alternatives considered
 

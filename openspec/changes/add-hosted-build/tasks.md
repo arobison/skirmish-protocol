@@ -12,7 +12,7 @@
 ## 3. Deploy
 
 - [ ] 3.1 Add `deploy/wrangler.toml`, `scripts/deploy/build.sh` and `scripts/deploy/deploy.sh`; verify `build.sh` produces `client/dist/index.html` and the Worker bundle locally, and `npx wrangler@4 deploy --dry-run` succeeds
-- [ ] 3.2 Verify `cargo test --workspace`, clippy, the wasm32 builds of `rules` and `server` (CI's step for `server`, added in the spec PR, turns on when the crate exists) and `scripts/fitness/rules-crate-purity.sh` pass
+- [ ] 3.2 Verify `cargo test --workspace`, clippy, the wasm32 builds of `rules` and `server` (CI's step for `server`, from PR #73, turns on when the crate exists) and `scripts/fitness/rules-crate-purity.sh` pass
 - [ ] 3.3 Document the URL, the owner's one-time setup (token, account id, `DEPLOY_ENABLED`) and redeploying an earlier commit in `deploy/README.md`
 
 ## Workflow follow-up
