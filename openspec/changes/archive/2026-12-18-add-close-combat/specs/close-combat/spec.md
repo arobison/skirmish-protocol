@@ -158,15 +158,20 @@ Attacks in a fight SHALL be resolved with attack resolution with no cover and no
 - **THEN** the modified roll is 3 and the attack hits
 
 ### Requirement: Close-combat hits go to the nearest model
-Each hit in a fight SHALL go to the model of the opposing unit, not destroyed, that is nearest the model that struck it, and to the first of them in the opposing unit's order when several are equally near. Why: whoever is in front takes the blows, with no sight lines needed in contact.
+Each hit in a fight SHALL go to the model of the opposing unit, not destroyed, that is nearest the model that struck it; when several are equally near, to the one with the least Health left, then the first of those in the opposing unit's order. Why: whoever is in front takes the blows, with no sight lines needed in contact, and ties break the same way as in shooting.
 
 #### Scenario: Nearest of two
 - **GIVEN** a striking model whose base touches enemy model 2 and is 0.5 m from enemy model 1
 - **WHEN** the striker scores a hit
 - **THEN** the hit goes to enemy model 2
 
-#### Scenario: Two equally near
-- **GIVEN** a striking model whose base touches enemy models 1 and 3
+#### Scenario: Two equally near, one damaged
+- **GIVEN** a striking model whose base touches enemy model 1 with 2 Health left and enemy model 3 with 1 Health left
+- **WHEN** the striker scores a hit
+- **THEN** the hit goes to enemy model 3
+
+#### Scenario: Two equally near and equally damaged
+- **GIVEN** a striking model whose base touches enemy models 1 and 3, each with 2 Health left
 - **WHEN** the striker scores a hit
 - **THEN** the hit goes to enemy model 1
 

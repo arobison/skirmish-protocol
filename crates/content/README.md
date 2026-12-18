@@ -24,6 +24,7 @@ name = "Test Faction A"           # the faction's name
 
 # Weapons are defined once, by name, and models refer to them by that name.
 [weapons.Rifle]
+kind = "ranged"                   # "ranged" (shooting) or "close" (fights); required
 attacks = 2                       # at least 1
 accuracy = 4                      # target number, 2 to 6: 4 means 4+
 power = 4                         # at least 1
@@ -31,6 +32,7 @@ penetration = 0                   # at least 0
 damage = 1                        # at least 1
 
 [weapons.Pistol]
+kind = "ranged"
 attacks = 1
 accuracy = 3
 power = 4
@@ -38,6 +40,7 @@ penetration = 0
 damage = 1
 
 [weapons.Blade]
+kind = "close"
 attacks = 3
 accuracy = 3
 power = 4
@@ -128,6 +131,7 @@ let text = r#"
 name = "Example"
 
 [weapons.Rifle]
+kind = "ranged"
 attacks = 2
 accuracy = 4
 power = 4

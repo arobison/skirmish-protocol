@@ -9,6 +9,7 @@
 use std::collections::BTreeSet;
 
 use super::*;
+use crate::army::{WeaponKind, WeaponProfile};
 use crate::battlefield::{Tenths, TerrainPiece, Zone};
 use crate::dice::{Dice, SeededDice};
 
@@ -74,6 +75,32 @@ impl RandomPlayer {
             if let Some(order) = self.random_move(game, player, unit) {
                 orders.push(order);
             }
+            if let Some(order) = self.random_charge(game, player, unit) {
+                orders.push(order);
+            }
+        }
+        // Fights and withdrawals for a unit in combat.
+        let fighters: Vec<UnitId> = match game.active_unit() {
+            Some(unit) => vec![unit],
+            None => game.eligible_units(player),
+        }
+        .into_iter()
+        .filter(|&u| game.in_combat(u))
+        .collect();
+        for unit in fighters {
+            for target in game.units().iter().map(Unit::id) {
+                let order = Order::Act {
+                    player,
+                    unit,
+                    action: Action::Fight { target },
+                };
+                if game.check(&order).is_ok() {
+                    orders.push(order);
+                }
+            }
+            if let Some(order) = self.random_withdraw(game, player, unit) {
+                orders.push(order);
+            }
         }
         Some(orders[pick(&mut self.dice, orders.len())].clone())
     }
@@ -119,6 +146,98 @@ impl RandomPlayer {
                 player,
                 unit,
                 action: Action::Move { paths },
+            };
+            if game.check(&order).is_ok() {
+                return Some(order);
+            }
+        }
+        None
+    }
+
+    /// A legal charge by `unit` at a random enemy unit, or `None`: a random
+    /// lead model, alone or with the whole unit, shifts straight toward a
+    /// random target model until it is 0.1 m from it.
+    fn random_charge(&mut self, game: &Match, player: Player, unit: UnitId) -> Option<Order> {
+        let enemies: Vec<&Unit> = game
+            .units()
+            .iter()
+            .filter(|u| u.owner() != player && !u.destroyed())
+            .collect();
+        let target = enemies[pick(&mut self.dice, enemies.len())];
+        let standing: Vec<&Model> = target.models().iter().filter(|m| m.health() > 0).collect();
+        let aim = standing[pick(&mut self.dice, standing.len())];
+        let models = game.unit(unit).unwrap().models();
+        let alive: Vec<usize> = (0..models.len())
+            .filter(|&i| models[i].health() > 0)
+            .collect();
+        let lead_index = alive[pick(&mut self.dice, alive.len())];
+        let lead = &models[lead_index];
+        let whole_unit = pick(&mut self.dice, 2) == 0;
+        let (from, to) = (lead.position()?, aim.position()?);
+        let (dx, dy) = (i64::from(to.x.0 - from.x.0), i64::from(to.y.0 - from.y.0));
+        let gap = (dx * dx + dy * dy).isqrt();
+        let touch = i64::from(lead.profile().base().0 + aim.profile().base().0) / 2;
+        // Shift until the centers are about touch + 0.1 m apart; rounding
+        // only ever makes the charge illegal.
+        let keep = touch + 1;
+        if gap <= keep {
+            return None;
+        }
+        let shift = (
+            (dx * (gap - keep) / gap) as i32,
+            (dy * (gap - keep) / gap) as i32,
+        );
+        let paths = models
+            .iter()
+            .enumerate()
+            .filter(|&(i, m)| m.health() > 0 && (whole_unit || i == lead_index))
+            .map(|(i, m)| {
+                let at = m.position().unwrap();
+                let end = Position::new(at.x.0 + shift.0, at.y.0 + shift.1);
+                (i as ModelIndex, vec![end])
+            })
+            .collect();
+        let order = Order::Act {
+            player,
+            unit,
+            action: Action::Charge {
+                target: target.id(),
+                paths,
+            },
+        };
+        game.check(&order).is_ok().then_some(order)
+    }
+
+    /// A random legal withdraw for `unit`, or `None` if a few tries find
+    /// none: the whole unit shifts by one random offset within its Move.
+    fn random_withdraw(&mut self, game: &Match, player: Player, unit: UnitId) -> Option<Order> {
+        const TRIES: usize = 6;
+        let models = game.unit(unit).unwrap().models();
+        let reach = models
+            .iter()
+            .map(|m| m.profile().move_distance().0)
+            .min()
+            .unwrap();
+        for _ in 0..TRIES {
+            let span = 2 * reach as usize + 1;
+            let dx = pick(&mut self.dice, span) as i32 - reach;
+            let dy = pick(&mut self.dice, span) as i32 - reach;
+            let paths = models
+                .iter()
+                .enumerate()
+                .filter(|(_, m)| m.health() > 0)
+                .map(|(i, m)| {
+                    let at = m.position().unwrap();
+                    (
+                        i as ModelIndex,
+                        vec![Position::new(at.x.0 + dx, at.y.0 + dy)],
+                    )
+                })
+                .collect();
+            let order = Order::Act {
+                player,
+                unit,
+                action: Action::Withdraw { paths },
             };
             if game.check(&order).is_ok() {
                 return Some(order);
@@ -444,9 +563,16 @@ fn check_deployment(game: &Match, context: &str) {
 }
 
 /// Checks where every model stands after a move: on the battlefield,
-/// overlapping no other base, each unit in one group, and no model of
-/// `mover` within 1 m of an enemy model.
-fn check_after_move(game: &Match, mover: UnitId, context: &str) {
+/// overlapping no other base, the mover in one group, and no model of
+/// `mover` within 1 m of an enemy model, except models of `charged`, the
+/// unit a charge ended against.
+fn check_after_move(
+    game: &Match,
+    mover: UnitId,
+    charged: Option<UnitId>,
+    fought: bool,
+    context: &str,
+) {
     let field = game.battlefield().unwrap();
     let all: Vec<(ModelId, Footprint)> = game.standing_models().collect();
     let owner = |id: ModelId| game.unit(id.unit).unwrap().owner();
@@ -461,7 +587,8 @@ fn check_after_move(game: &Match, mover: UnitId, context: &str) {
                 "{context}: {id} overlaps {other}"
             );
             let one_moved = id.unit == mover || other.unit == mover;
-            if one_moved && owner(id) != owner(other) {
+            let charge_contact = charged.is_some_and(|t| id.unit == t || other.unit == t);
+            if one_moved && owner(id) != owner(other) && !charge_contact {
                 assert!(
                     !footprint.within(standing, KEEP_AWAY),
                     "{context}: {id} ended within 1 m of {other}"
@@ -469,15 +596,17 @@ fn check_after_move(game: &Match, mover: UnitId, context: &str) {
             }
         }
     }
-    for unit in game.units().iter().filter(|u| !u.destroyed()) {
-        let footprints: Vec<Footprint> =
-            unit.models().iter().filter_map(Model::footprint).collect();
-        assert!(
-            unit_is_spread_legally(&footprints),
-            "{context}: {} is scattered",
-            unit.id()
-        );
+    // Casualties may split units, so only a mover that lost no model in
+    // the same order must be in one group.
+    let unit = game.unit(mover).unwrap();
+    if unit.models().iter().any(|m| m.health() <= 0) && fought {
+        return;
     }
+    let footprints: Vec<Footprint> = unit.models().iter().filter_map(Model::footprint).collect();
+    assert!(
+        unit_is_spread_legally(&footprints),
+        "{context}: {mover} is scattered"
+    );
 }
 
 /// Plays one match to its end with random orders, deploying first on
@@ -519,7 +648,15 @@ fn play_on(
         for event in &new_events {
             if let Event::UnitMoved { unit, paths } = event {
                 assert!(!paths.is_empty(), "{context}: {unit} moved no model");
-                check_after_move(&game, *unit, &context);
+                let charged = match &order {
+                    Order::Act {
+                        action: Action::Charge { target, .. },
+                        ..
+                    } => Some(*target),
+                    _ => None,
+                };
+                let fought = new_events.iter().any(|e| matches!(e, Event::Fight { .. }));
+                check_after_move(&game, *unit, charged, fought, &context);
                 check_levels(&game, &context);
                 let mover = game.unit(*unit).unwrap();
                 if mover.models().iter().any(|m| m.elevation() > Tenths(0)) {
@@ -574,8 +711,18 @@ fn random_setup(dice: &mut impl Dice) -> (MatchSettings, Vec<UnitSetup>) {
             let actions = pick(dice, 4) as u32;
             let can_destroy = pick(dice, 4) == 0;
             let base = Tenths(5 + pick(dice, 16) as i32);
+            // Half the units carry a close-combat weapon, so fights happen.
+            let weapons = if pick(dice, 2) == 0 {
+                vec![
+                    WeaponProfile::new("Blade", 2, 3, 4, 0, 1)
+                        .unwrap()
+                        .with_kind(WeaponKind::Close),
+                ]
+            } else {
+                vec![]
+            };
             let model =
-                ModelProfile::new(4, 4, None, 1, base, Tenths(60), Tenths(20), vec![]).unwrap();
+                ModelProfile::new(4, 4, None, 1, base, Tenths(60), Tenths(20), weapons).unwrap();
             let profile = UnitProfile::new("", vec![model; 1 + pick(dice, 5)]).unwrap();
             units.push(UnitSetup {
                 profile: Some(profile),
@@ -630,6 +777,52 @@ fn random_matches_follow_the_turn_rules() {
     assert!(by_winner.iter().all(|&n| n > 0), "endings: {by_winner:?}");
     assert!(won_on_score > 0, "no match was won on score");
     assert!(moves > 10_000, "only {moves} moves");
+}
+
+/// A battlefield with deployment zones 4 m apart, so units meet at once.
+fn close_field() -> Battlefield {
+    Battlefield::new(
+        "Close Field",
+        Tenths::meters(30),
+        Tenths::meters(28),
+        Zone::new(Position::new(0, 0), Position::new(300, 120)),
+        Zone::new(Position::new(0, 160), Position::new(300, 280)),
+    )
+    .unwrap()
+    .with_objectives(vec![
+        Objective::new("North", Position::new(150, 60)),
+        Objective::new("Center", Position::new(150, 140)),
+        Objective::new("South", Position::new(150, 220)),
+    ])
+    .unwrap()
+}
+
+#[test]
+fn random_matches_charge_fight_and_withdraw() {
+    let mut setup_dice = SeededDice::new(20_261_219);
+    let (mut charges, mut fights, mut withdrawals) = (0, 0, 0);
+    for seed in 1..=1_000u64 {
+        let (settings, units) = random_setup(&mut setup_dice);
+        let record = play_on(close_field(), settings, units, seed, seed + 1_000_000);
+        let (end, events) = replay(&record);
+        assert_eq!(events, record.events, "seed {seed}: replay differs");
+        assert_eq!(end, record.end, "seed {seed}: replay ends differently");
+        for event in &record.events {
+            match event {
+                Event::ChargeRolled { landed: true, .. } => charges += 1,
+                Event::Fight { .. } => fights += 1,
+                Event::ActionTaken {
+                    action: Action::Withdraw { .. },
+                    ..
+                } => withdrawals += 1,
+                _ => {}
+            }
+        }
+    }
+    // Random legal orders charge, fight and withdraw (spec: close-combat).
+    assert!(charges > 100, "only {charges} charges landed");
+    assert!(fights > 200, "only {fights} fights");
+    assert!(withdrawals > 20, "only {withdrawals} withdrawals");
 }
 
 #[test]

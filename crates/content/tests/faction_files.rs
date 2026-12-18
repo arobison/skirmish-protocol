@@ -1,7 +1,7 @@
 //! Scenario tests for the `army-data` capability: loading faction files.
 
 use content::{Problem, parse_faction};
-use rules::army::Army;
+use rules::army::{Army, WeaponKind};
 use rules::battlefield::Tenths;
 use rules::dice::SeededDice;
 use rules::turn::{Match, MatchSettings, Player};
@@ -43,6 +43,7 @@ const SMALL: &str = r#"
 name = "Small"
 
 [weapons.Rifle]
+kind = "ranged"
 attacks = 2
 accuracy = 4
 power = 4
@@ -157,7 +158,7 @@ fn misspelled_weapon_name() {
 fn weapon_defined_twice() {
     let text = small_with(
         "\n[[units]]",
-        "\n[weapons.Rifle]\nattacks = 2\naccuracy = 4\npower = 5\npenetration = 0\ndamage = 1\n\n[[units]]",
+        "\n[weapons.Rifle]\nkind = \"ranged\"\nattacks = 2\naccuracy = 4\npower = 5\npenetration = 0\ndamage = 1\n\n[[units]]",
     );
     one_problem(&text, &["Rifle"]);
 }
@@ -281,6 +282,7 @@ fn range_limits_load_unchanged() {
 name = "Limits"
 
 [weapons.Sharp]
+kind = "ranged"
 attacks = 1
 accuracy = 2
 power = 1
@@ -288,6 +290,7 @@ penetration = 0
 damage = 1
 
 [weapons.Blunt]
+kind = "ranged"
 attacks = 1
 accuracy = 6
 power = 1
@@ -655,4 +658,38 @@ fn match_from_two_faction_files() {
         .map(|m| m.health())
         .collect();
     assert_eq!(health, [3, 1, 1]);
+}
+
+// --- Weapon kinds (add-close-combat) ---
+
+#[test]
+fn one_of_each_kind() {
+    let army = load("test.toml", FACTION_A);
+    let kind_of = |name: &str| {
+        army.units()
+            .iter()
+            .flat_map(|u| u.models())
+            .flat_map(|m| m.weapons())
+            .find(|w| w.name() == name)
+            .unwrap()
+            .kind()
+    };
+    assert_eq!(kind_of("Rifle"), WeaponKind::Ranged);
+    assert_eq!(kind_of("Blade"), WeaponKind::Close);
+}
+
+#[test]
+fn weapon_without_a_kind() {
+    one_problem(
+        &small_with("kind = \"ranged\"\n", ""),
+        &[r#"weapon "Rifle""#, "kind", "missing"],
+    );
+}
+
+#[test]
+fn unknown_kind() {
+    one_problem(
+        &small_with("kind = \"ranged\"", "kind = \"thrown\""),
+        &[r#"weapon "Rifle""#, "thrown"],
+    );
 }
