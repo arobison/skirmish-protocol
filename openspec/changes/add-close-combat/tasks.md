@@ -13,7 +13,7 @@
 ## 3. Fight
 
 - [ ] 3.1 Add `Action::Fight`, strikers and weapon choice; verify with tests for "Fight a unit within reach", "Fight a unit out of reach", "Fight twice", "Front two of five strike", "First of two close-combat weapons" and "Model with only a ranged weapon"
-- [ ] 3.2 Resolve strikes with nearest-model hits and no cover; verify with tests for "Fighting into cover", "Nearest of two" and "Two equally near"
+- [ ] 3.2 Resolve strikes with nearest-model hits and no cover; verify with tests for "Fighting into cover", "Nearest of two", "Two equally near, one damaged" and "Two equally near and equally damaged"
 - [ ] 3.3 Add strike back; verify with tests for "Survivor strikes back", "Destroyed models do not strike back", "Target wiped out", "Strike back before activating" and "Strike back after activating"
 
 ## 4. Withdraw and reports
