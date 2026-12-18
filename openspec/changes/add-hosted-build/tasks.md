@@ -2,7 +2,7 @@
 
 ## 1. Server crate
 
-- [ ] 1.1 Add `crates/server` to the workspace with `build_id`, `stamp_page` and `route`, and `worker` only for wasm32; verify with "Version of a deployed build", "Local build with no commit", "Unknown server path"
+- [x] 1.1 Add `crates/server` to the workspace with `build_id`, `stamp_page` and `route`, and `worker` only for wasm32; verify with "Version of a deployed build", "Local build with no commit", "Unknown server path"
 - [ ] 1.2 Add the wasm32 fetch glue (`/api/version`, stamped page through `ASSETS`); verify `cargo build -p server --target wasm32-unknown-unknown` and clippy for that target
 
 ## 2. Page build id
