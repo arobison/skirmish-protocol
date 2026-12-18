@@ -40,3 +40,4 @@ If an ADR's rule can be checked by a machine, add a fitness check to CI and name
 | [0019](0019-add-only-test-setup-edits.md) | Add-only setup edits to approved scenario tests pass the judge (amends 0013) | Accepted | `scripts/checks/lib.js`, `judge-check.yml` |
 | [0021](0021-threejs-client-html-hud.md) | Browser client is TypeScript with three.js; HUD in HTML; rules only through one wasm-bindgen crate (amends 0002) | Proposed | Review |
 | [0022](0022-auto-merge-when-checks-already-passed.md) | Auto-merge a clean code PR even when its checks already passed | Accepted | `openspec/config.yaml`, required checks on `main` |
+| [0024](0024-host-on-cloudflare-workers.md) | Host the page and match server on one Cloudflare Worker; a Durable Object per match; WebSockets; free plan only | Proposed | `.github/workflows/deploy.yml`, review |
