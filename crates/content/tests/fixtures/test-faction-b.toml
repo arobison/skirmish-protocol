@@ -24,6 +24,7 @@ name = "Scouts"
   armor = 5
   health = 1
   base = 1.0
+  move = 7.5                # faster than the rest
   weapons = ["Carbine"]
 
 [[units]]
@@ -35,6 +36,7 @@ name = "Swarm"
   armor = 6
   health = 1
   base = 1.0
+  move = 6.0
   weapons = ["Carbine"]
 
 [[units]]
@@ -45,6 +47,7 @@ name = "Gun Crew"
   armor = 3
   health = 4
   base = 1.0
+  move = 6.0
   weapons = ["Heavy Cannon"]
 
   [[units.models]]          # model entry 2: a spotter with no count and no weapons
@@ -52,3 +55,4 @@ name = "Gun Crew"
   armor = 5
   health = 1
   base = 1.0
+  move = 6.0

@@ -55,11 +55,76 @@ impl RandomPlayer {
         if let Some(player) = game.placing() {
             return Some(self.placement(game, player));
         }
-        let orders = Self::legal_orders(game);
+        let mut orders = Self::legal_orders(game);
         if orders.is_empty() {
             return None;
         }
+        // Moves can't be listed, so try a random one for a random unit that
+        // could move, and offer it alongside the listed orders.
+        let player = game.turn().unwrap();
+        let movers: Vec<UnitId> = match game.active_unit() {
+            Some(unit) => vec![unit],
+            None => game.eligible_units(player),
+        }
+        .into_iter()
+        .filter(|&u| game.can_move(u))
+        .collect();
+        if !movers.is_empty() {
+            let unit = movers[pick(&mut self.dice, movers.len())];
+            if let Some(order) = self.random_move(game, player, unit) {
+                orders.push(order);
+            }
+        }
         Some(orders[pick(&mut self.dice, orders.len())].clone())
+    }
+
+    /// A random legal move for `unit`, or `None` if a few tries find none.
+    /// Either the whole unit shifts by the same offset, or one model
+    /// moves; the path has one leg or two, each up to the slowest Move.
+    fn random_move(&mut self, game: &Match, player: Player, unit: UnitId) -> Option<Order> {
+        const TRIES: usize = 6;
+        let models = game.unit(unit).unwrap().models();
+        let reach = models
+            .iter()
+            .map(|m| m.profile().move_distance().0)
+            .min()
+            .unwrap();
+        for _ in 0..TRIES {
+            let offset = |dice: &mut SeededDice| {
+                let span = 2 * reach as usize + 1;
+                let dx = pick(dice, span) as i32 - reach;
+                let dy = pick(dice, span) as i32 - reach;
+                (dx, dy)
+            };
+            let first = offset(&mut self.dice);
+            let second = (pick(&mut self.dice, 2) == 0).then(|| offset(&mut self.dice));
+            let chosen: Vec<ModelIndex> = if pick(&mut self.dice, 2) == 0 {
+                (0..models.len() as ModelIndex).collect()
+            } else {
+                vec![pick(&mut self.dice, models.len()) as ModelIndex]
+            };
+            let paths = chosen
+                .into_iter()
+                .map(|i| {
+                    let at = models[i as usize].position().unwrap();
+                    let mid = Position::new(at.x.0 + first.0, at.y.0 + first.1);
+                    let mut points = vec![mid];
+                    if let Some((dx, dy)) = second {
+                        points.push(Position::new(mid.x.0 + dx, mid.y.0 + dy));
+                    }
+                    (i, points)
+                })
+                .collect();
+            let order = Order::Act {
+                player,
+                unit,
+                action: Action::Move { paths },
+            };
+            if game.check(&order).is_ok() {
+                return Some(order);
+            }
+        }
+        None
     }
 
     /// A random legal placement of a random unplaced unit of `player`: the
@@ -135,6 +200,8 @@ struct Record {
     orders: Vec<Order>,
     events: Vec<Event>,
     end: Match,
+    /// How many move actions were taken.
+    moves: u32,
 }
 
 /// Checks the deployment and turn rules over a match's events as they
@@ -146,6 +213,8 @@ struct Checker {
     activated_this_round: BTreeSet<UnitId>,
     destroyed: BTreeSet<UnitId>,
     turns_this_round: u32,
+    actions_this_activation: u8,
+    moves: u32,
 }
 
 impl Checker {
@@ -157,6 +226,8 @@ impl Checker {
             activated_this_round: BTreeSet::new(),
             destroyed: BTreeSet::new(),
             turns_this_round: 0,
+            actions_this_activation: 0,
+            moves: 0,
         }
     }
 
@@ -200,7 +271,16 @@ impl Checker {
                         !self.destroyed.contains(&unit),
                         "{context}: destroyed {unit} activated"
                     );
+                    self.actions_this_activation = 0;
                 }
+                Event::ActionTaken { unit, .. } => {
+                    self.actions_this_activation += 1;
+                    assert!(
+                        self.actions_this_activation <= MAX_ACTIONS,
+                        "{context}: {unit} took more than {MAX_ACTIONS} actions"
+                    );
+                }
+                Event::UnitMoved { .. } => self.moves += 1,
                 Event::UnitDestroyed { unit } => {
                     self.destroyed.insert(unit);
                 }
@@ -255,6 +335,43 @@ fn check_deployment(game: &Match, context: &str) {
     }
 }
 
+/// Checks where every model stands after a move: on the battlefield,
+/// overlapping no other base, each unit in one group, and no model of
+/// `mover` within 1 m of an enemy model.
+fn check_after_move(game: &Match, mover: UnitId, context: &str) {
+    let field = game.battlefield().unwrap();
+    let all: Vec<(ModelId, Footprint)> = game.standing_models().collect();
+    let owner = |id: ModelId| game.unit(id.unit).unwrap().owner();
+    for (i, &(id, footprint)) in all.iter().enumerate() {
+        assert!(
+            field.holds(footprint),
+            "{context}: {id} off the battlefield"
+        );
+        for &(other, standing) in &all[..i] {
+            assert!(
+                !footprint.overlaps(standing),
+                "{context}: {id} overlaps {other}"
+            );
+            let one_moved = id.unit == mover || other.unit == mover;
+            if one_moved && owner(id) != owner(other) {
+                assert!(
+                    !footprint.within(standing, KEEP_AWAY),
+                    "{context}: {id} ended within 1 m of {other}"
+                );
+            }
+        }
+    }
+    for unit in game.units().iter().filter(|u| !u.destroyed()) {
+        let footprints: Vec<Footprint> =
+            unit.models().iter().filter_map(Model::footprint).collect();
+        assert!(
+            unit_is_spread_legally(&footprints),
+            "{context}: {} is scattered",
+            unit.id()
+        );
+    }
+}
+
 /// Plays one match to its end with random orders, deploying first on
 /// [`field`], checking the rules after every order.
 fn play(settings: MatchSettings, units: Vec<UnitSetup>, seed: u64, player_seed: u64) -> Record {
@@ -279,6 +396,12 @@ fn play(settings: MatchSettings, units: Vec<UnitSetup>, seed: u64, player_seed: 
         if deploying && game.placing().is_none() {
             check_deployment(&game, &context);
         }
+        for event in &new_events {
+            if let Event::UnitMoved { unit, paths } = event {
+                assert!(!paths.is_empty(), "{context}: {unit} moved no model");
+                check_after_move(&game, *unit, &context);
+            }
+        }
         orders.push(order);
         events.extend(new_events);
     }
@@ -290,6 +413,7 @@ fn play(settings: MatchSettings, units: Vec<UnitSetup>, seed: u64, player_seed: 
         orders,
         events,
         end: game,
+        moves: checker.moves,
     }
 }
 
@@ -317,7 +441,7 @@ fn random_setup(dice: &mut impl Dice) -> (MatchSettings, Vec<UnitSetup>) {
             let actions = pick(dice, 4) as u32;
             let can_destroy = pick(dice, 4) == 0;
             let base = Tenths(5 + pick(dice, 16) as i32);
-            let model = ModelProfile::new(4, 4, None, 1, base, vec![]).unwrap();
+            let model = ModelProfile::new(4, 4, None, 1, base, Tenths(60), vec![]).unwrap();
             let profile = UnitProfile::new("", vec![model; 1 + pick(dice, 5)]).unwrap();
             units.push(UnitSetup {
                 profile: Some(profile),
@@ -344,20 +468,23 @@ fn pick_is_in_range_and_reaches_every_value() {
 fn random_matches_follow_the_turn_rules() {
     let mut setup_dice = SeededDice::new(20_261_216);
     let mut by_winner = [0u32; 3];
+    let mut moves = 0;
     for seed in 1..=2_000u64 {
         let (settings, units) = random_setup(&mut setup_dice);
         let record = play(settings, units, seed, seed + 1_000_000);
         let (end, events) = replay(&record);
         assert_eq!(events, record.events, "seed {seed}: replay differs");
         assert_eq!(end, record.end, "seed {seed}: replay ends differently");
+        moves += record.moves;
         by_winner[match record.end.result().unwrap().winner {
             Some(Player::A) => 0,
             Some(Player::B) => 1,
             None => 2,
         }] += 1;
     }
-    // The random setups reach every kind of ending.
+    // The random setups reach every kind of ending, and the matches move.
     assert!(by_winner.iter().all(|&n| n > 0), "endings: {by_winner:?}");
+    assert!(moves > 10_000, "only {moves} moves");
 }
 
 // Requirement: Matches replay from seed and orders
