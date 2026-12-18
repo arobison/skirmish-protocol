@@ -75,3 +75,41 @@ rules:
 #     archive:
 #       guidance:
 #         - Summarize the archive outcome before finishing
+
+# Lifecycle actions (OpenSpec 2.4+): agent instructions attached to workflow
+# hooks. OpenSpec runs nothing itself; the agent running the archive skill
+# follows them. See ADR 0015.
+lifecycle:
+  actions:
+    auto-merge-code-pr:
+      title: Turn on auto-merge for the code PR
+      description: >-
+        Ask GitHub to merge this change's code PR once the required checks
+        pass. Never merges at once.
+      instructions: |
+        Do this last, after the archive commit is pushed, the PR body is
+        updated and the PR is marked ready for review (not a draft). If this
+        archive is not on a code PR (a PR whose body says Closes #N), skip it.
+
+        Skip it, and write "Auto-merge: not turned on, because <reason>" in
+        the PR body, when any of these holds:
+        - the branch has a commit whose message starts with "spec:" (the
+          change owner approves those first, AGENTS.md);
+        - the PR has the needs-decision label, or its "Assumptions and open
+          questions" section lists a question that is still open;
+        - any check you ran failed, or verify reported a CRITICAL issue.
+
+        Otherwise run `gh pr view --json mergeStateStatus -q .mergeStateStatus`.
+        Only if it prints BLOCKED (required checks still running), run exactly
+        `gh pr merge --auto --squash`. If it prints anything else, do not run
+        it: with no pending required check, gh merges at once, which this
+        action must never do. Write "Auto-merge: not turned on, merge state
+        was <state>" in the PR body instead.
+
+        Never run gh pr merge without --auto, and never with --admin. If the
+        command is not allowed in this session, skip it and say so. Write
+        "Auto-merge: on" in the PR body when it succeeds.
+  triggers:
+    - on: change.archive.completed
+      action: auto-merge-code-pr
+      mode: auto
