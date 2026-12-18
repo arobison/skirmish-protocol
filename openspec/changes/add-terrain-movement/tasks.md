@@ -2,7 +2,7 @@
 
 ## 1. Distance
 
-- [ ] 1.1 Make base distance 3D per ADR 0021 and route spread, keep-away and objective control through it; verify with "Exactly 2 m apart", "Just over", "Diagonal measured exactly", "Down from a roof", "Beside a 3 m roof edge", "Roof 3 m above the objective", "Roof 3.1 m above the objective" and the existing objective scenarios
+- [x] 1.1 Make base distance 3D per ADR 0021 and route spread, keep-away and objective control through it; verify with "Exactly 2 m apart", "Just over", "Diagonal measured exactly", "Down from a roof", "Beside a 3 m roof edge", "Roof 3 m above the objective", "Roof 3.1 m above the objective" and the existing objective scenarios
 
 ## 2. Moving over terrain
 

@@ -171,10 +171,10 @@ impl Model {
         self.position
     }
 
-    /// The model's base where it stands, if placed.
+    /// The model's base where it stands, at its elevation, if placed.
     fn footprint(&self) -> Option<Footprint> {
         self.position
-            .map(|p| Footprint::new(p, self.profile.base()))
+            .map(|p| Footprint::new(p, self.profile.base()).raised(self.elevation))
     }
 
     /// The model's stat line and weapons.

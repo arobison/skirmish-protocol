@@ -3,9 +3,12 @@
 //! Every length is a whole number of tenths of a meter ([`Tenths`]). Inside
 //! this module lengths are doubled into half-tenths, so a base's radius
 //! (half its diameter) is always a whole number. Every rules decision
-//! compares squared distances in `i64`; nothing takes a square root or
+//! compares squared distances in integers; nothing takes a square root or
 //! rounds, except [`distance`], which is only for showing a number.
+//! Distances between models are 3D (ADR 0021): each base is a flat disc at
+//! its model's elevation.
 
+use std::cmp::Ordering;
 use std::fmt;
 
 use crate::turn::Player;
@@ -73,39 +76,91 @@ impl fmt::Display for Position {
     }
 }
 
-/// A round base: where its center stands and its diameter.
+/// A round base: where its center stands, its diameter, and the
+/// elevation of its bottom above the ground.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Footprint {
     pub center: Position,
     pub base: Tenths,
+    pub elevation: Tenths,
 }
 
 impl Footprint {
+    /// A base on the ground.
     pub const fn new(center: Position, base: Tenths) -> Self {
-        Self { center, base }
+        Self {
+            center,
+            base,
+            elevation: Tenths(0),
+        }
     }
 
-    /// Squared center-to-center distance, in half-tenths.
-    fn center_distance_squared(self, other: Self) -> i64 {
-        let dx = self.center.x.halves() - other.center.x.halves();
-        let dy = self.center.y.halves() - other.center.y.halves();
+    /// This base at `elevation` instead.
+    pub const fn raised(self, elevation: Tenths) -> Self {
+        Self { elevation, ..self }
+    }
+
+    /// Squared center-to-center distance across the battlefield, in
+    /// half-tenths.
+    fn center_distance_squared(self, other: Self) -> i128 {
+        let dx = i128::from(self.center.x.halves() - other.center.x.halves());
+        let dy = i128::from(self.center.y.halves() - other.center.y.halves());
         dx * dx + dy * dy
     }
 
     /// The two radii added up, in half-tenths. A diameter in tenths is the
     /// radius in half-tenths.
-    fn radii(self, other: Self) -> i64 {
-        i64::from(self.base.0) + i64::from(other.base.0)
+    fn radii(self, other: Self) -> i128 {
+        i128::from(self.base.0) + i128::from(other.base.0)
     }
 
-    /// Whether the edges of the two bases are no more than `d` apart.
-    /// Exactly `d` counts as within.
+    /// The shortest distance between the two bases, as flat discs at their
+    /// elevations, compared exactly with `length` (ADR 0021). The plan gap
+    /// `g` between the edges and the height gap `dz` make the distance
+    /// `sqrt(g² + dz²)`; it is compared without square roots.
+    pub fn compare_distance(self, other: Self, length: Tenths) -> Ordering {
+        let l = i128::from(length.halves());
+        if l < 0 {
+            return Ordering::Greater;
+        }
+        let dz = (i128::from(self.elevation.halves()) - i128::from(other.elevation.halves())).abs();
+        if dz > l {
+            return Ordering::Greater;
+        }
+        // The whole distance is within `l` exactly when the plan gap is
+        // within `s = sqrt(l² - dz²)`.
+        let s_squared = l * l - dz * dz;
+        let d_squared = self.center_distance_squared(other);
+        let r = self.radii(other);
+        if d_squared <= r * r {
+            // The bases touch or overlap in plan: the distance is the
+            // height gap.
+            return if s_squared == 0 {
+                Ordering::Equal
+            } else {
+                Ordering::Less
+            };
+        }
+        if r == 0 {
+            return d_squared.cmp(&s_squared);
+        }
+        // Compare (d - r)² with s², where d = sqrt(d²) > r > 0: the sign of
+        // d² + r² - s² - 2rd, so compare t = d² + r² - s² with 2rd.
+        let t = d_squared + r * r - s_squared;
+        if t <= 0 {
+            return Ordering::Less;
+        }
+        let t = t as u128;
+        wide_mul(t, t).cmp(&wide_mul((4 * r * r) as u128, d_squared as u128))
+    }
+
+    /// Whether the two bases are no more than `d` apart, counting the
+    /// height gap (ADR 0021). Exactly `d` counts as within.
     pub fn within(self, other: Self, d: Tenths) -> bool {
-        let reach = d.halves() + self.radii(other);
-        reach >= 0 && self.center_distance_squared(other) <= reach * reach
+        self.compare_distance(other, d) != Ordering::Greater
     }
 
-    /// Whether the two bases overlap. Touching bases do not.
+    /// Whether the two bases overlap in plan. Touching bases do not.
     pub fn overlaps(self, other: Self) -> bool {
         let radii = self.radii(other);
         self.center_distance_squared(other) < radii * radii
@@ -123,13 +178,26 @@ impl Footprint {
     }
 }
 
-/// The distance between the edges of two bases, rounded down to a tenth,
-/// and 0 if they touch or overlap. For showing to players only: rules
-/// decisions use [`Footprint::within`], which is exact.
+/// The distance between two bases, counting the height gap, rounded down
+/// to a tenth: 0 if they touch or overlap at the same elevation. For
+/// showing to players only: rules decisions use [`Footprint::within`],
+/// which is exact.
 pub fn distance(a: Footprint, b: Footprint) -> Tenths {
-    let gap = a.center_distance_squared(b).isqrt() - a.radii(b);
-    let tenths = gap.max(0).div_euclid(2);
-    Tenths(i32::try_from(tenths).unwrap_or(i32::MAX))
+    // The largest whole number of tenths the distance reaches, found by
+    // halving a range whose top, the plan gap plus the height gap, is
+    // above it.
+    let plan = (a.center_distance_squared(b).isqrt() - a.radii(b)).max(0) / 2 + 1;
+    let height = (i128::from(a.elevation.0) - i128::from(b.elevation.0)).abs();
+    let (mut lo, mut hi) = (0_i128, (plan + height).min(i128::from(i32::MAX)));
+    while lo < hi {
+        let mid = lo + (hi - lo + 1) / 2;
+        if a.compare_distance(b, Tenths(mid as i32)) == Ordering::Less {
+            hi = mid - 1;
+        } else {
+            lo = mid;
+        }
+    }
+    Tenths(lo as i32)
 }
 
 /// The length of a path from `start` through each of `points` in turn, in
@@ -703,6 +771,55 @@ mod tests {
     }
 
     #[test]
+    fn down_from_a_roof() {
+        let (a, b) = (trooper(100, 50), trooper(140, 50).raised(Tenths::meters(4)));
+        assert_eq!(distance(a, b), Tenths::meters(5));
+        assert!(a.within(b, Tenths::meters(5)));
+        assert!(!a.within(b, Tenths(49)));
+        assert!(!b.within(a, Tenths(49)));
+    }
+
+    #[test]
+    fn beside_a_3_m_roof_edge() {
+        let (a, b) = (trooper(100, 50), trooper(110, 50).raised(Tenths::meters(3)));
+        assert_eq!(distance(a, b), Tenths::meters(3));
+        assert!(a.within(b, Tenths::meters(3)));
+        assert!(!a.within(b, SPREAD_DISTANCE));
+        assert!(!unit_is_spread_legally(&[a, b]));
+        // Even standing over each other, the height gap alone is 3 m.
+        assert!(!a.within(trooper(100, 50).raised(Tenths::meters(3)), SPREAD_DISTANCE));
+    }
+
+    #[test]
+    fn three_d_distance_mixes_plan_and_height_gaps() {
+        // Edges 0.3 m apart in plan and 0.4 m apart in height: 0.5 m.
+        let a = trooper(0, 0).raised(Tenths(4));
+        let b = trooper(13, 0);
+        assert!(a.within(b, Tenths(5)));
+        assert!(!a.within(b, Tenths(4)));
+        assert_eq!(distance(a, b), Tenths(5));
+        // sqrt(0.1² + 0.1²) = 0.141...: within 0.2 m, not 0.1 m, shown 0.1.
+        let c = trooper(11, 0).raised(Tenths(1));
+        let d = trooper(0, 0);
+        assert!(c.within(d, Tenths(2)) && !c.within(d, Tenths(1)));
+        assert_eq!(distance(c, d), Tenths(1));
+        assert!(!c.within(d, Tenths(-1)));
+    }
+
+    #[test]
+    fn three_d_distance_has_no_overflow_at_the_extremes() {
+        let (min, max) = (i32::MIN, i32::MAX);
+        let low = Footprint::new(Position::new(min, min), Tenths(max)).raised(Tenths(min));
+        let high = Footprint::new(Position::new(max, max), Tenths(max)).raised(Tenths(max));
+        assert!(!low.within(high, Tenths(max)));
+        assert_eq!(distance(low, high), Tenths(max));
+        let wide = Footprint::new(Position::new(max, min), Tenths(1));
+        let far = Footprint::new(Position::new(min, max), Tenths(1));
+        assert!(!wide.within(far, Tenths(max)));
+        assert!(wide.within(wide.raised(Tenths(max)), Tenths(max)));
+    }
+
+    #[test]
     fn mixed_bases_and_rounding_down() {
         // 1 m and 0.5 m bases (radii 0.5 and 0.25), centers 1 m and 1 m
         // apart: sqrt(2) - 0.75 = 0.664..., shown as 0.6.
@@ -882,6 +999,19 @@ mod tests {
     fn base_over_the_objective() {
         assert!(objective().in_range(trooper(302, 220)));
         assert!(objective().in_range(trooper(300, 220)));
+    }
+
+    #[test]
+    fn roof_3_m_above_the_objective() {
+        assert!(objective().in_range(trooper(302, 220).raised(Tenths::meters(3))));
+    }
+
+    #[test]
+    fn roof_3_1_m_above_the_objective() {
+        assert!(!objective().in_range(trooper(302, 220).raised(Tenths(31))));
+        // Height and plan gaps add up: 0.3 m across the edge and 2.9 m up
+        // is sqrt(0.09 + 8.41) = 2.915... m, which counts.
+        assert!(objective().in_range(trooper(308, 220).raised(Tenths(29))));
     }
 
     // Requirement: More models controls an objective (unit by unit, with
