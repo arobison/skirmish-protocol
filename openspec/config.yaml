@@ -26,6 +26,9 @@ context: |
   - Base: the round footprint a model stands on; distances are measured between base edges
   - Deployment zone: the rectangle of the battlefield where a player places their units before round 1
   - Spread distance: how close (2 m) each model must be to another model of its unit
+  - Objective: a named point on the battlefield, set by the map file, that players score for controlling
+  - Control range: how close (3 m) a model's base must be to an objective to count toward it
+  - Score: the points a player has earned from objectives so far in a match
 
   Before proposing, read docs/vision.md (pillars, non-goals) and the GitHub issue
   for the intent; the ranked backlog is the sub-issue order of the milestone issue
