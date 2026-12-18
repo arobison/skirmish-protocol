@@ -194,7 +194,7 @@ pub fn leg_crosses(base: Tenths, from: Position, to: Position, other: Footprint)
 
 /// The full 256-bit product of two `u128`s, as (high, low) halves, which
 /// compare in the right order as a tuple.
-fn wide_mul(a: u128, b: u128) -> (u128, u128) {
+pub(crate) fn wide_mul(a: u128, b: u128) -> (u128, u128) {
     const LOW: u128 = u64::MAX as u128;
     let (a_hi, a_lo) = (a >> 64, a & LOW);
     let (b_hi, b_lo) = (b >> 64, b & LOW);

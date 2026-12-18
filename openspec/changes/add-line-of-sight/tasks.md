@@ -8,13 +8,13 @@
 
 ## 2. Sight geometry
 
-- [ ] 2.1 Add `Point3`, the eye and the five sight points with exact base-point rounding; verify with "Points of a 2 m model straight ahead", "Chest of a 2.5 m model" and "Diagonal target"
-- [ ] 2.2 Implement the segment-versus-prism test; verify with "Behind a tall wall", "Wall exactly at eye height" and unit tests for touching a corner and a face
-- [ ] 2.3 Implement the segment-versus-cylinder test and the skip rules; verify with "Line passes over a short model", "Hidden behind an enemy model", "Hidden behind the target's squadmate" and "Squadmate in front"
+- [x] 2.1 Add `Point3`, the eye and the five sight points with exact base-point rounding; verify with "Points of a 2 m model straight ahead", "Chest of a 2.5 m model" and "Diagonal target"
+- [x] 2.2 Implement the segment-versus-prism test; verify with "Behind a tall wall", "Wall exactly at eye height" and unit tests for touching a corner and a face
+- [x] 2.3 Implement the segment-versus-cylinder test and the skip rules; verify with "Line passes over a short model", "Hidden behind an enemy model", "Hidden behind the target's squadmate" and "Squadmate in front"
 
 ## 3. The query
 
-- [ ] 3.1 Add `Match::sight` and `SightReport` with visible, cover and high ground; verify with "Open ground", "Only the head shows", "Head over a low wall", "Hidden target has no cover result", "Partly hidden by a model only", "Exactly 2 m higher", "Just under 2 m higher", "Target higher than the shooter" and "Report of a low wall"
+- [x] 3.1 Add `Match::sight` and `SightReport` with visible, cover and high ground; verify with "Open ground", "Only the head shows", "Head over a low wall", "Hidden target has no cover result", "Partly hidden by a model only", "Exactly 2 m higher", "Just under 2 m higher", "Target higher than the shooter" and "Report of a low wall"
 - [ ] 3.2 Add the worst-case overflow test on a 1000 m map and the linear operation-count test
 - [ ] 3.3 Document terrain, `height` and the sight query in the rules and content READMEs; verify `cargo test --workspace`, clippy, the wasm builds of `rules` and `content`, and `scripts/fitness/rules-crate-purity.sh` pass
 
