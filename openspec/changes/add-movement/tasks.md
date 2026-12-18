@@ -2,7 +2,7 @@
 
 ## 1. Data and budget
 
-- [ ] 1.1 Add `move_distance` to `ModelProfile` and a required `move` key to faction files; update fixtures; verify with tests for "Trooper and leader speeds", "Missing Move" and "Move of 0 or too precise", and that existing army-data tests pass
+- [x] 1.1 Add `move_distance` to `ModelProfile` and a required `move` key to faction files; update fixtures; verify with tests for "Trooper and leader speeds", "Missing Move" and "Move of 0 or too precise", and that existing army-data tests pass
 - [ ] 1.2 Add the 2-action budget and the moved-this-activation flag; verify with tests for "Move twice", "One action then end", "Moved, then asked" and "New activation next round", and that existing turn-sequence tests pass
 
 ## 2. The move action

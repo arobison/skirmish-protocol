@@ -7,7 +7,7 @@
 
 use std::fmt;
 
-use crate::battlefield::{MIN_BASE, Tenths};
+use crate::battlefield::{MIN_BASE, MIN_MOVE, Tenths};
 
 /// Lowest target number a roll can need: 2 means 2+.
 pub const TARGET_NUMBER_MIN: i32 = 2;
@@ -104,6 +104,8 @@ pub enum InvalidStat {
     ArmyHasNoUnits,
     /// A base diameter is below [`MIN_BASE`].
     BaseTooSmall(Tenths),
+    /// A Move is below [`MIN_MOVE`].
+    MoveTooSmall(Tenths),
 }
 
 impl fmt::Display for InvalidStat {
@@ -119,6 +121,7 @@ impl fmt::Display for InvalidStat {
             Self::UnitHasNoModels => write!(f, "the unit has no models"),
             Self::ArmyHasNoUnits => write!(f, "the army has no units"),
             Self::BaseTooSmall(base) => write!(f, "base {base} is below {MIN_BASE}"),
+            Self::MoveTooSmall(distance) => write!(f, "Move {distance} is below {MIN_MOVE}"),
         }
     }
 }
@@ -195,19 +198,22 @@ pub struct ModelProfile {
     ward: Option<i32>,
     health: i32,
     base: Tenths,
+    move_distance: Tenths,
     weapons: Vec<WeaponProfile>,
 }
 
 impl ModelProfile {
     /// A model, if every value is in range. Armor and Ward are target
     /// numbers: 3 means 3+. `base` is the diameter of its round base, at
-    /// least [`MIN_BASE`].
+    /// least [`MIN_BASE`]. `move_distance` is its Move, at least
+    /// [`MIN_MOVE`].
     pub fn new(
         resilience: i32,
         armor: i32,
         ward: Option<i32>,
         health: i32,
         base: Tenths,
+        move_distance: Tenths,
         weapons: Vec<WeaponProfile>,
     ) -> Result<Self, InvalidStat> {
         let resilience = Stat::Resilience.check(resilience)?;
@@ -217,12 +223,16 @@ impl ModelProfile {
         if base < MIN_BASE {
             return Err(InvalidStat::BaseTooSmall(base));
         }
+        if move_distance < MIN_MOVE {
+            return Err(InvalidStat::MoveTooSmall(move_distance));
+        }
         Ok(Self {
             resilience,
             armor,
             ward,
             health,
             base,
+            move_distance,
             weapons,
         })
     }
@@ -230,6 +240,11 @@ impl ModelProfile {
     /// The diameter of the model's round base.
     pub fn base(&self) -> Tenths {
         self.base
+    }
+
+    /// The model's Move: how far it may go in one move action.
+    pub fn move_distance(&self) -> Tenths {
+        self.move_distance
     }
 
     /// How hard the model is to harm.

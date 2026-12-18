@@ -24,7 +24,7 @@ fn test_field() -> Battlefield {
 
 /// An army of units with these model counts; every model has a 1 m base.
 fn army(sizes: &[usize]) -> Army {
-    let trooper = ModelProfile::new(4, 4, None, 1, Tenths(10), vec![]).unwrap();
+    let trooper = ModelProfile::new(4, 4, None, 1, Tenths(10), Tenths(60), vec![]).unwrap();
     let units = sizes
         .iter()
         .enumerate()

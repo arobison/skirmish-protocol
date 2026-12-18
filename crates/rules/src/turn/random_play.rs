@@ -317,7 +317,7 @@ fn random_setup(dice: &mut impl Dice) -> (MatchSettings, Vec<UnitSetup>) {
             let actions = pick(dice, 4) as u32;
             let can_destroy = pick(dice, 4) == 0;
             let base = Tenths(5 + pick(dice, 16) as i32);
-            let model = ModelProfile::new(4, 4, None, 1, base, vec![]).unwrap();
+            let model = ModelProfile::new(4, 4, None, 1, base, Tenths(60), vec![]).unwrap();
             let profile = UnitProfile::new("", vec![model; 1 + pick(dice, 5)]).unwrap();
             units.push(UnitSetup {
                 profile: Some(profile),
