@@ -1,6 +1,6 @@
 # 0015. Auto-merge clean code PRs through an OpenSpec lifecycle action
 
-- Status: Accepted
+- Status: Accepted; the BLOCKED-only rule is superseded by [ADR 0022](0022-auto-merge-when-checks-already-passed.md)
 - Date: 2026-12-17
 - Decided by: Austin
 - Enforced by: `openspec/config.yaml` (`lifecycle:`), the tool lists in `auto-build.yml` and `auto-build-resume.yml`, required status checks on `main`

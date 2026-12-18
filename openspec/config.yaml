@@ -119,11 +119,15 @@ lifecycle:
         - any check you ran failed, or verify reported a CRITICAL issue.
 
         Otherwise run `gh pr view --json mergeStateStatus -q .mergeStateStatus`.
-        Only if it prints BLOCKED (required checks still running), run exactly
-        `gh pr merge --auto --squash`. If it prints anything else, do not run
-        it: with no pending required check, gh merges at once, which this
-        action must never do. Write "Auto-merge: not turned on, merge state
-        was <state>" in the PR body instead.
+        If it prints UNKNOWN, run it once more. Then:
+        - BLOCKED (required checks still running), CLEAN, HAS_HOOKS or
+          UNSTABLE: run exactly `gh pr merge --auto --squash`. With required
+          checks still pending GitHub queues the merge; otherwise every
+          required check has already passed on this commit (main's ruleset
+          refuses the merge if not), so gh merges now. UNSTABLE only means a
+          check that main does not require is failing or still running.
+        - anything else (DIRTY, BEHIND, DRAFT, UNKNOWN): do not run it. Write
+          "Auto-merge: not turned on, merge state was <state>" in the PR body.
 
         Never run gh pr merge without --auto, and never with --admin. If the
         command is not allowed in this session, skip it and say so. Write
