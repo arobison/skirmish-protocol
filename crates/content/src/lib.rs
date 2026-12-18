@@ -6,7 +6,7 @@ use std::fmt;
 use rules::army::{
     Army, InvalidStat, MAX_UNIT_MODELS, ModelProfile, Stat, UnitProfile, WeaponKind, WeaponProfile,
 };
-use rules::battlefield::{MIN_BASE, MIN_HEIGHT, MIN_MOVE, Tenths};
+use rules::battlefield::{MIN_BASE, MIN_HEIGHT, MIN_MOVE, MIN_RANGE, Tenths};
 use toml::{Table, Value};
 
 mod map;
@@ -115,6 +115,8 @@ const WEAPON_KEYS: &[&str] = &[
     "power",
     "penetration",
     "damage",
+    "range",
+    "heavy",
 ];
 const UNIT_KEYS: &[&str] = &["name", "models"];
 const MODEL_KEYS: &[&str] = &[
@@ -336,12 +338,22 @@ impl Walk<'_> {
                 let stats =
                     WEAPON_STATS.map(|(key, stat)| self.required(&location, fields, key, stat));
                 let kind = self.weapon_kind(&location, fields);
+                let range = kind.and_then(|kind| self.weapon_range(&location, fields, kind));
+                let heavy = self.weapon_heavy(&location, fields);
                 let [attacks, accuracy, power, penetration, damage] = stats;
-                WeaponProfile::new(name, attacks?, accuracy?, power?, penetration?, damage?)
-                    .map_err(|e| self.invalid(&location, e))
-                    .ok()
-                    .zip(kind)
-                    .map(|(weapon, kind)| weapon.with_kind(kind))
+                let weapon =
+                    WeaponProfile::new(name, attacks?, accuracy?, power?, penetration?, damage?)
+                        .map_err(|e| self.invalid(&location, e))
+                        .ok()?
+                        .with_kind(kind?)
+                        .with_heavy(heavy?);
+                match range? {
+                    Some(range) => weapon
+                        .with_range(range)
+                        .map_err(|e| self.invalid(&location, e))
+                        .ok(),
+                    None => Some(weapon),
+                }
             });
             weapons.insert(name.clone(), weapon);
         }
@@ -359,6 +371,47 @@ impl Walk<'_> {
                     location,
                     format!("kind {other:?} is not \"close\" or \"ranged\""),
                 );
+                None
+            }
+        }
+    }
+
+    /// A weapon's range: required for a ranged weapon, at least 0.1 m, and
+    /// not allowed on a close-combat weapon (spec: `army-data`). `Some(None)`
+    /// for a close-combat weapon, `None` after reporting a problem.
+    fn weapon_range(
+        &mut self,
+        location: &[String],
+        fields: &Table,
+        kind: WeaponKind,
+    ) -> Option<Option<Tenths>> {
+        match (kind, fields.get("range")) {
+            (WeaponKind::Ranged, _) => self
+                .length_field(location, fields, "range", "range", MIN_RANGE)
+                .map(Some),
+            (WeaponKind::Close, None) => Some(None),
+            (WeaponKind::Close, Some(value)) => {
+                let shown = match meters_to_tenths(value) {
+                    Ok(tenths) => tenths.to_string(),
+                    Err(_) => value.to_string(),
+                };
+                self.problem(
+                    location,
+                    format!("range {shown} is not allowed: close-combat weapons have no range"),
+                );
+                None
+            }
+        }
+    }
+
+    /// Whether a weapon is heavy: `false` when the field is left out, or
+    /// `None` after reporting a value that is not true or false.
+    fn weapon_heavy(&mut self, location: &[String], fields: &Table) -> Option<bool> {
+        match fields.get("heavy") {
+            None => Some(false),
+            Some(Value::Boolean(heavy)) => Some(*heavy),
+            Some(other) => {
+                self.problem(location, format!("heavy {other} is not true or false"));
                 None
             }
         }

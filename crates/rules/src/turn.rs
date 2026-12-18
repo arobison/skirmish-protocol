@@ -36,6 +36,10 @@ pub use combat::Strikes;
 mod objective_tests;
 #[cfg(test)]
 mod random_play;
+mod shooting;
+#[cfg(test)]
+mod shooting_tests;
+pub use shooting::{Shooter, ShotRoll, Volley};
 #[cfg(test)]
 mod sight_tests;
 #[cfg(test)]
@@ -319,6 +323,10 @@ pub enum Action {
     Withdraw {
         paths: Vec<(ModelIndex, Vec<Position>)>,
     },
+    /// Shoot `target`, an enemy unit: every model fires each of its ranged
+    /// weapons at the target models it can see within the weapon's range
+    /// (spec: `shooting`). At most once per activation.
+    Shoot { target: UnitId },
     /// The stand-in action that exists only in this crate's tests.
     #[cfg(test)]
     Test(TestAction),
@@ -443,6 +451,13 @@ pub enum OrderError {
     ChargeTooLong(ModelId),
     /// No model of the acting unit is within reach of this enemy unit.
     NotWithinReach(UnitId),
+    /// This target unit is in combat, so it can't be shot.
+    TargetInCombat(UnitId),
+    /// The unit has already shot this activation.
+    AlreadyShot(UnitId),
+    /// No weapon of the shooting unit can see and reach a model of this
+    /// target unit, so nothing would fire.
+    NothingToShoot(UnitId),
 }
 
 impl fmt::Display for OrderError {
@@ -510,6 +525,14 @@ impl fmt::Display for OrderError {
                 write!(f, "{model}'s charge path is longer than {CHARGE_MAX}")
             }
             Self::NotWithinReach(unit) => write!(f, "{unit} is not within {REACH}"),
+            Self::TargetInCombat(unit) => {
+                write!(f, "{unit} is in combat; units in combat can't be shot")
+            }
+            Self::AlreadyShot(unit) => write!(f, "{unit} has already shot this activation"),
+            Self::NothingToShoot(unit) => write!(
+                f,
+                "no weapon can fire at {unit}: none of its models is both visible and in range"
+            ),
         }
     }
 }
@@ -567,6 +590,13 @@ pub enum Event {
         strikes: Strikes,
         strike_back: Option<Strikes>,
     },
+    /// A unit shot at `target`: which weapons fired, and every roll with
+    /// its model, weapon and target model.
+    UnitShot {
+        unit: UnitId,
+        target: UnitId,
+        volley: Volley,
+    },
     /// A unit was destroyed.
     UnitDestroyed { unit: UnitId },
     /// A unit's activation ended.
@@ -603,12 +633,13 @@ enum PathMode {
 }
 
 /// The activation in progress: its unit, how many actions it has taken and
-/// whether one of them was a move.
+/// whether one of them was a move, or a shoot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct Activation {
     unit: UnitId,
     actions_taken: u8,
     moved: bool,
+    shot: bool,
 }
 
 /// A match in progress or finished.
@@ -926,7 +957,7 @@ impl Match {
     }
 
     /// Whether `unit` could take an action on the battlefield right now
-    /// (move, charge, fight or withdraw), given a legal order: it may act,
+    /// (move, charge, fight, withdraw or shoot), given a legal order: it may act,
     /// stands on a battlefield and has an action left.
     fn can_take_field_action(&self, unit: UnitId) -> bool {
         self.can_act(unit)
@@ -985,6 +1016,7 @@ impl Match {
                     unit,
                     actions_taken: 0,
                     moved: false,
+                    shot: false,
                 });
                 let starting = activation.actions_taken == 0;
                 activation.actions_taken += 1;
@@ -1063,6 +1095,7 @@ impl Match {
                     Action::Charge { target, paths } => self.check_charge(unit, *target, paths)?,
                     Action::Fight { target } => self.check_fight(unit, *target)?,
                     Action::Withdraw { paths } => self.check_withdraw(unit, paths)?,
+                    Action::Shoot { target } => self.check_shoot(unit, *target)?,
                     #[cfg(test)]
                     Action::Test(_) => {
                         if !self.actions_for(unit).contains(action) {
@@ -1560,6 +1593,7 @@ impl Match {
             Action::Charge { target, paths } => self.charge(unit, target, paths, dice, events),
             Action::Fight { target } => self.fight(unit, target, dice, events),
             Action::Withdraw { paths } => self.withdraw(unit, paths, events),
+            Action::Shoot { target } => self.shoot(unit, target, dice, events),
         }
     }
 
@@ -1601,6 +1635,7 @@ impl Match {
             }
             Action::Fight { target } => return self.fight(unit, target, dice, events),
             Action::Withdraw { paths } => return self.withdraw(unit, paths, events),
+            Action::Shoot { target } => return self.shoot(unit, target, dice, events),
             Action::Test(test_action) => test_action,
         };
         self.units[unit.0 as usize].test_actions_taken += 1;

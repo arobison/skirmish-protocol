@@ -6,31 +6,31 @@
 # to hold objectives, where the most models win).
 #
 # First guess for a 40 to 60 minute match; playtests will tune every number.
-#
-# Range and heavy: the file format can't hold them until shooting (#12) is
-# built. Each ranged weapon's planned values are in the comment beside it;
-# that build turns the comments into keys.
 
 name = "Ninth Bastion"
 
-[weapons."Lance Rifle"]          # range = 24.0
+[weapons."Lance Rifle"]
 kind = "ranged"
+range = 24.0
 attacks = 2
 accuracy = 3
 power = 4
 penetration = 1
 damage = 1
 
-[weapons.Sidearm]                # range = 12.0
+[weapons.Sidearm]
 kind = "ranged"
+range = 12.0
 attacks = 1
 accuracy = 3
 power = 4
 penetration = 0
 damage = 1
 
-[weapons."Breach Cannon"]        # range = 36.0, heavy = true
+[weapons."Breach Cannon"]
 kind = "ranged"
+range = 36.0
+heavy = true
 attacks = 1
 accuracy = 4
 power = 9
