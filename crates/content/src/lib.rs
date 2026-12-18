@@ -4,9 +4,14 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use rules::army::{Army, InvalidStat, ModelProfile, Stat, UnitProfile, WeaponProfile};
+use rules::battlefield::{MIN_BASE, Tenths};
 use toml::{Table, Value};
 
-/// One thing wrong with a faction file, and where it is.
+mod map;
+
+pub use map::parse_map;
+
+/// One thing wrong with a faction or map file, and where it is.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Problem {
     /// The file name the caller passed in.
@@ -67,10 +72,51 @@ fn malformed(file: &str, text: &str, e: &toml::de::Error) -> Problem {
     }
 }
 
+/// How far `value * 10` may be from a whole number and still count as one,
+/// so that 0.1, 2.3 or 60.7, which floats can't hold exactly, are accepted.
+const DECIMAL_TOLERANCE: f64 = 1e-9;
+
+/// Converts a TOML number of meters to tenths of a meter. Floats are
+/// allowed here, at the edge of the data; the rules crate sees only whole
+/// tenths (ADR 0004, ADR 0016). The error completes "<what> ...".
+fn meters_to_tenths(value: &Value) -> Result<Tenths, String> {
+    let too_large = || "is too large".to_owned();
+    match value {
+        Value::Integer(n) => n
+            .checked_mul(10)
+            .and_then(|t| i32::try_from(t).ok())
+            .map(Tenths)
+            .ok_or_else(too_large),
+        Value::Float(x) => {
+            let scaled = x * 10.0;
+            if !scaled.is_finite() {
+                return Err(format!("{x} is not a length in meters"));
+            }
+            let whole = scaled.round();
+            if (scaled - whole).abs() > DECIMAL_TOLERANCE {
+                return Err(format!("{x} m has more than one decimal place"));
+            }
+            if whole < f64::from(i32::MIN) || whole > f64::from(i32::MAX) {
+                return Err(too_large());
+            }
+            Ok(Tenths(whole as i32))
+        }
+        other => Err(format!("{other} is not a length in meters")),
+    }
+}
+
 const FACTION_KEYS: &[&str] = &["name", "weapons", "units"];
 const WEAPON_KEYS: &[&str] = &["attacks", "accuracy", "power", "penetration", "damage"];
 const UNIT_KEYS: &[&str] = &["name", "models"];
-const MODEL_KEYS: &[&str] = &["count", "resilience", "armor", "ward", "health", "weapons"];
+const MODEL_KEYS: &[&str] = &[
+    "count",
+    "resilience",
+    "armor",
+    "ward",
+    "health",
+    "base",
+    "weapons",
+];
 
 /// The fields of a weapon, in the order its constructor takes them.
 const WEAPON_STATS: [(&str, Stat); 5] = [
@@ -178,6 +224,47 @@ impl Walk<'_> {
         };
         self.problem(location, message);
         Err(())
+    }
+
+    /// A length in meters with at most one decimal place, at least `min`, or
+    /// `None` after reporting the problem. `what` names it in problems.
+    fn length(
+        &mut self,
+        location: &[String],
+        what: &str,
+        value: &Value,
+        min: Tenths,
+    ) -> Option<Tenths> {
+        let tenths = match meters_to_tenths(value) {
+            Ok(tenths) => tenths,
+            Err(message) => {
+                self.problem(location, format!("{what} {message}"));
+                return None;
+            }
+        };
+        if tenths < min {
+            self.problem(location, format!("{what} {tenths} is below {min}"));
+            return None;
+        }
+        Some(tenths)
+    }
+
+    /// A length field the format requires; see [`Walk::length`].
+    fn length_field(
+        &mut self,
+        location: &[String],
+        table: &Table,
+        key: &str,
+        what: &str,
+        min: Tenths,
+    ) -> Option<Tenths> {
+        match table.get(key) {
+            Some(value) => self.length(location, what, value, min),
+            None => {
+                self.problem(location, format!("{what} is missing"));
+                None
+            }
+        }
     }
 
     /// A whole number field the format requires.
@@ -305,9 +392,10 @@ impl Walk<'_> {
         let armor = self.required(location, entry, "armor", Stat::Armor);
         let ward = self.number(location, entry, "ward", Stat::Ward);
         let health = self.required(location, entry, "health", Stat::Health);
+        let base = self.length_field(location, entry, "base", "base", MIN_BASE);
         let carried = self.carried(location, entry.get("weapons"), weapons);
         let count = usize::try_from(count.ok()?.unwrap_or(1)).ok()?;
-        let model = ModelProfile::new(resilience?, armor?, ward.ok()?, health?, carried?)
+        let model = ModelProfile::new(resilience?, armor?, ward.ok()?, health?, base?, carried?)
             .map_err(|e| self.invalid(location, e))
             .ok()?;
         Some((count, model))

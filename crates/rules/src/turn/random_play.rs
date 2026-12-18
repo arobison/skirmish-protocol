@@ -9,6 +9,7 @@
 use std::collections::BTreeSet;
 
 use super::*;
+use crate::battlefield::{Tenths, Zone};
 use crate::dice::{Dice, SeededDice};
 
 /// Picks uniformly among the legal orders of the player whose turn it is.
@@ -51,11 +52,52 @@ impl RandomPlayer {
     }
 
     fn choose(&mut self, game: &Match) -> Option<Order> {
+        if let Some(player) = game.placing() {
+            return Some(self.placement(game, player));
+        }
         let orders = Self::legal_orders(game);
         if orders.is_empty() {
             return None;
         }
-        Some(orders[pick(&mut self.dice, orders.len())])
+        Some(orders[pick(&mut self.dice, orders.len())].clone())
+    }
+
+    /// A random legal placement of a random unplaced unit of `player`: the
+    /// models in rows from a random corner in the zone, with random gaps
+    /// of up to the spread distance. Retries until the match accepts it.
+    fn placement(&mut self, game: &Match, player: Player) -> Order {
+        const TRIES: usize = 1_000;
+        let units = game.unplaced_units(player);
+        let unit = units[pick(&mut self.dice, units.len())];
+        let models = game.unit(unit).unwrap().models();
+        let zone = game.battlefield().unwrap().zone(player);
+        let span = |lo: Tenths, hi: Tenths| (hi.0 - lo.0) as usize;
+        for _ in 0..TRIES {
+            let mut x = zone.min.x.0 + pick(&mut self.dice, span(zone.min.x, zone.max.x)) as i32;
+            let mut y = zone.min.y.0 + pick(&mut self.dice, span(zone.min.y, zone.max.y)) as i32;
+            let row_start = x;
+            let mut positions = Vec::new();
+            for (i, model) in models.iter().enumerate() {
+                let base = model.profile().base().0;
+                if i > 0 {
+                    x += base + pick(&mut self.dice, 21) as i32;
+                    if x > zone.max.x.0 {
+                        x = row_start;
+                        y += base + pick(&mut self.dice, 21) as i32;
+                    }
+                }
+                positions.push(Position::new(x, y));
+            }
+            let order = Order::Place {
+                player,
+                unit,
+                positions,
+            };
+            if game.check(&order).is_ok() {
+                return order;
+            }
+        }
+        panic!("no legal placement for {unit} found in {TRIES} tries");
     }
 }
 
@@ -95,9 +137,12 @@ struct Record {
     end: Match,
 }
 
-/// Checks the turn rules over a match's events as they arrive.
+/// Checks the deployment and turn rules over a match's events as they
+/// arrive.
 struct Checker {
     unit_count: u32,
+    placed: BTreeSet<UnitId>,
+    deployment_ended: bool,
     activated_this_round: BTreeSet<UnitId>,
     destroyed: BTreeSet<UnitId>,
     turns_this_round: u32,
@@ -107,6 +152,8 @@ impl Checker {
     fn new(unit_count: usize) -> Self {
         Self {
             unit_count: unit_count as u32,
+            placed: BTreeSet::new(),
+            deployment_ended: false,
             activated_this_round: BTreeSet::new(),
             destroyed: BTreeSet::new(),
             turns_this_round: 0,
@@ -116,7 +163,23 @@ impl Checker {
     fn check(&mut self, events: &[Event], context: &str) {
         for event in events {
             match *event {
+                Event::UnitPlaced { unit, .. } => {
+                    assert!(!self.deployment_ended, "{context}: {unit} placed late");
+                    assert!(self.placed.insert(unit), "{context}: {unit} placed twice");
+                }
+                Event::DeploymentEnded => {
+                    assert_eq!(
+                        self.placed.len() as u32,
+                        self.unit_count,
+                        "{context}: deployment ended with units unplaced"
+                    );
+                    self.deployment_ended = true;
+                }
                 Event::RoundStarted { .. } => {
+                    assert!(
+                        self.deployment_ended,
+                        "{context}: a round started during deployment"
+                    );
                     self.activated_this_round.clear();
                     self.turns_this_round = 0;
                 }
@@ -147,13 +210,58 @@ impl Checker {
     }
 }
 
-/// Plays one match to its end with random orders, checking the rules after
-/// every order.
+/// The battlefield random matches deploy on: 60 m by 44 m with 12 m deep
+/// zones, as in the test map.
+fn field() -> Battlefield {
+    Battlefield::new(
+        "Random Field",
+        Tenths::meters(60),
+        Tenths::meters(44),
+        Zone::new(Position::new(0, 0), Position::new(600, 120)),
+        Zone::new(Position::new(0, 320), Position::new(600, 440)),
+    )
+    .unwrap()
+}
+
+/// Checks the positions every model ends deployment with: on the
+/// battlefield, in its owner's zone, overlapping no other base, and each
+/// unit in one group.
+fn check_deployment(game: &Match, context: &str) {
+    let field = game.battlefield().unwrap();
+    let all: Vec<(ModelId, Footprint)> = game.standing_models().collect();
+    let model_count: usize = game.units().iter().map(|u| u.models().len()).sum();
+    assert_eq!(all.len(), model_count, "{context}: a model was not placed");
+    for (i, &(id, footprint)) in all.iter().enumerate() {
+        let owner = game.unit(id.unit).unwrap().owner();
+        assert!(
+            field.zone(owner).contains(footprint),
+            "{context}: {id} out of zone"
+        );
+        for &(other, standing) in &all[..i] {
+            assert!(
+                !footprint.overlaps(standing),
+                "{context}: {id} overlaps {other}"
+            );
+        }
+    }
+    for unit in game.units() {
+        let footprints: Vec<Footprint> =
+            unit.models().iter().filter_map(Model::footprint).collect();
+        assert!(
+            unit_is_spread_legally(&footprints),
+            "{context}: {} is scattered",
+            unit.id()
+        );
+    }
+}
+
+/// Plays one match to its end with random orders, deploying first on
+/// [`field`], checking the rules after every order.
 fn play(settings: MatchSettings, units: Vec<UnitSetup>, seed: u64, player_seed: u64) -> Record {
     const MAX_ORDERS: usize = 10_000;
     let context = format!("seed {seed}");
     let mut dice = SeededDice::new(seed);
-    let (mut game, mut events) = Match::new(settings, &units, &mut dice).unwrap();
+    let (mut game, mut events) = Match::setup(settings, Some(&field()), &units, &mut dice).unwrap();
     let mut checker = Checker::new(units.len());
     checker.check(&events, &context);
     let mut player = RandomPlayer::new(player_seed);
@@ -163,10 +271,14 @@ fn play(settings: MatchSettings, units: Vec<UnitSetup>, seed: u64, player_seed: 
             orders.len() < MAX_ORDERS,
             "{context}: the match did not end after {MAX_ORDERS} orders"
         );
+        let deploying = game.placing().is_some();
         let new_events = game
-            .apply(order, &mut dice)
+            .apply(order.clone(), &mut dice)
             .unwrap_or_else(|e| panic!("{context}: legal order {order:?} rejected: {e}"));
         checker.check(&new_events, &context);
+        if deploying && game.placing().is_none() {
+            check_deployment(&game, &context);
+        }
         orders.push(order);
         events.extend(new_events);
     }
@@ -184,15 +296,17 @@ fn play(settings: MatchSettings, units: Vec<UnitSetup>, seed: u64, player_seed: 
 /// Plays a recorded match again from its setup, seed and orders.
 fn replay(record: &Record) -> (Match, Vec<Event>) {
     let mut dice = SeededDice::new(record.seed);
-    let (mut game, mut events) = Match::new(record.settings, &record.units, &mut dice).unwrap();
-    for &order in &record.orders {
-        events.extend(game.apply(order, &mut dice).unwrap());
+    let (mut game, mut events) =
+        Match::setup(record.settings, Some(&field()), &record.units, &mut dice).unwrap();
+    for order in &record.orders {
+        events.extend(game.apply(order.clone(), &mut dice).unwrap());
     }
     (game, events)
 }
 
-/// A random setup: 1 to 6 rounds and 1 to 8 units a side, each with 0 to 3
-/// test actions, a quarter of them able to destroy.
+/// A random setup: 1 to 6 rounds and 1 to 8 units a side, each with 1 to 5
+/// models on bases of 0.5 to 2 m, 0 to 3 test actions, and a quarter of
+/// them able to destroy.
 fn random_setup(dice: &mut impl Dice) -> (MatchSettings, Vec<UnitSetup>) {
     let settings = MatchSettings {
         rounds: 1 + pick(dice, 6) as u32,
@@ -202,7 +316,13 @@ fn random_setup(dice: &mut impl Dice) -> (MatchSettings, Vec<UnitSetup>) {
         for _ in 0..1 + pick(dice, 8) {
             let actions = pick(dice, 4) as u32;
             let can_destroy = pick(dice, 4) == 0;
-            units.push(UnitSetup::with_test_actions(owner, actions, can_destroy));
+            let base = Tenths(5 + pick(dice, 16) as i32);
+            let model = ModelProfile::new(4, 4, None, 1, base, vec![]).unwrap();
+            let profile = UnitProfile::new("", vec![model; 1 + pick(dice, 5)]).unwrap();
+            units.push(UnitSetup {
+                profile: Some(profile),
+                ..UnitSetup::with_test_actions(owner, actions, can_destroy)
+            });
         }
     }
     (settings, units)

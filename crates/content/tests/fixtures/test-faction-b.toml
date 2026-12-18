@@ -23,6 +23,7 @@ name = "Scouts"
   resilience = 3
   armor = 5
   health = 1
+  base = 1.0
   weapons = ["Carbine"]
 
 [[units]]
@@ -33,6 +34,7 @@ name = "Swarm"
   resilience = 3
   armor = 6
   health = 1
+  base = 1.0
   weapons = ["Carbine"]
 
 [[units]]
@@ -42,9 +44,11 @@ name = "Gun Crew"
   resilience = 6
   armor = 3
   health = 4
+  base = 1.0
   weapons = ["Heavy Cannon"]
 
   [[units.models]]          # model entry 2: a spotter with no count and no weapons
   resilience = 3
   armor = 5
   health = 1
+  base = 1.0
