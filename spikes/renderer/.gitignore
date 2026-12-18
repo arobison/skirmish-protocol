@@ -1,7 +1,0 @@
-target/
-target-gl/
-dist/
-dist-gl/
-node_modules/
-threejs/src/wasm/
-*.lock

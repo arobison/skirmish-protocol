@@ -38,3 +38,4 @@ If an ADR's rule can be checked by a machine, add a fitness check to CI and name
 | [0015](0015-auto-merge-clean-code-prs.md) | Auto-merge clean code PRs through an OpenSpec lifecycle action | Accepted | `openspec/config.yaml`, auto-build tool lists, required checks on `main` |
 | [0018](0018-weapon-kinds-and-reach.md) | Weapons are close-combat or ranged; reach is one 1 m distance | Proposed | Scenario tests in `add-close-combat` |
 | [0019](0019-add-only-test-setup-edits.md) | Add-only setup edits to approved scenario tests pass the judge (amends 0013) | Accepted | `scripts/checks/lib.js`, `judge-check.yml` |
+| [0021](0021-threejs-client-html-hud.md) | Browser client is TypeScript with three.js; HUD in HTML; rules only through one wasm-bindgen crate (amends 0002) | Proposed | Review |

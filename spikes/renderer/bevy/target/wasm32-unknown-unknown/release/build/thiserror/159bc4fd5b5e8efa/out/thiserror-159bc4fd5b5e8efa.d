@@ -1,0 +1,14 @@
+/home/user/skirmish-protocol/spikes/renderer/bevy/target/wasm32-unknown-unknown/release/build/thiserror/159bc4fd5b5e8efa/out/thiserror-159bc4fd5b5e8efa.d: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/aserror.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/display.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/var.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/private.rs /home/user/skirmish-protocol/spikes/renderer/bevy/target/wasm32-unknown-unknown/release/build/thiserror/40db412e87302430/out/private.rs
+
+/home/user/skirmish-protocol/spikes/renderer/bevy/target/wasm32-unknown-unknown/release/build/thiserror/159bc4fd5b5e8efa/out/libthiserror-159bc4fd5b5e8efa.rlib: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/aserror.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/display.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/var.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/private.rs /home/user/skirmish-protocol/spikes/renderer/bevy/target/wasm32-unknown-unknown/release/build/thiserror/40db412e87302430/out/private.rs
+
+/home/user/skirmish-protocol/spikes/renderer/bevy/target/wasm32-unknown-unknown/release/build/thiserror/159bc4fd5b5e8efa/out/libthiserror-159bc4fd5b5e8efa.rmeta: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/aserror.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/display.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/var.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/private.rs /home/user/skirmish-protocol/spikes/renderer/bevy/target/wasm32-unknown-unknown/release/build/thiserror/40db412e87302430/out/private.rs
+
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/lib.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/aserror.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/display.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/var.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/private.rs:
+/home/user/skirmish-protocol/spikes/renderer/bevy/target/wasm32-unknown-unknown/release/build/thiserror/40db412e87302430/out/private.rs:
+
+# env-dep:OUT_DIR=/home/user/skirmish-protocol/spikes/renderer/bevy/target/wasm32-unknown-unknown/release/build/thiserror/40db412e87302430/out
