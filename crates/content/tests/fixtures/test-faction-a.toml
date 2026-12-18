@@ -31,6 +31,7 @@ name = "Line Squad"
   armor = 4
   health = 1
   base = 1.0
+  move = 6.0
   weapons = ["Rifle"]
 
 [[units]]
@@ -42,6 +43,7 @@ name = "Command Team"
   ward = 5
   health = 3
   base = 1.2                # meters across
+  move = 6.0                # meters per move action
   weapons = ["Pistol", "Blade"]
 
   [[units.models]]          # model entry 2: two troopers
@@ -50,4 +52,5 @@ name = "Command Team"
   armor = 4
   health = 1
   base = 1.0
+  move = 6.0
   weapons = ["Rifle"]

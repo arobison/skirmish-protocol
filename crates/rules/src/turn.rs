@@ -14,11 +14,18 @@
 use std::fmt;
 
 use crate::army::{Army, ModelProfile, UnitProfile};
-use crate::battlefield::{Battlefield, Footprint, Position, unit_is_spread_legally};
+use crate::battlefield::{
+    Battlefield, Footprint, Objective, ObjectiveId, Position, Tenths, controller, leg_crosses,
+    path_length, unit_is_spread_legally,
+};
 use crate::dice::Dice;
 
 #[cfg(test)]
 mod deployment_tests;
+#[cfg(test)]
+mod movement_tests;
+#[cfg(test)]
+mod objective_tests;
 #[cfg(test)]
 mod random_play;
 
@@ -26,6 +33,16 @@ mod random_play;
 ///
 /// Moves into match data when scenario data exists.
 pub const DEFAULT_ROUNDS: u32 = 5;
+
+/// The most actions a unit can take in one activation.
+pub const MAX_ACTIONS: u8 = 2;
+
+/// How close to an enemy model no move may end: 1 m. Exactly 1 m counts
+/// as within.
+pub const KEEP_AWAY: Tenths = Tenths::meters(1);
+
+/// A model's place in its unit's model order, counting from 0.
+pub type ModelIndex = u32;
 
 /// One of the two players in a match.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -41,6 +58,15 @@ impl Player {
             Self::A => Self::B,
             Self::B => Self::A,
         }
+    }
+}
+
+/// Where `player`'s entry is in a pair such as the scores: 0 for player A,
+/// 1 for player B.
+fn player_index(player: Player) -> usize {
+    match player {
+        Player::A => 0,
+        Player::B => 1,
     }
 }
 
@@ -241,11 +267,14 @@ impl fmt::Display for SetupError {
 impl std::error::Error for SetupError {}
 
 /// Something a unit can do during its activation.
-///
-/// There are no real actions yet: movement, shooting and close combat add
-/// them as new variants. Until then only tests can construct one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Action {
+    /// Move some or all of the unit's models. Each entry gives a model and
+    /// the points its path passes through after its current position, the
+    /// last being where it ends. Models not listed stay where they are.
+    Move {
+        paths: Vec<(ModelIndex, Vec<Position>)>,
+    },
     /// The stand-in action that exists only in this crate's tests.
     #[cfg(test)]
     Test(TestAction),
@@ -337,6 +366,20 @@ pub enum OrderError {
     /// The unit's models would not be one connected group within the
     /// spread distance.
     UnitSpread(UnitId),
+    /// The move would leave every model of the unit where it is.
+    NothingMoves(UnitId),
+    /// The move names a model the unit does not have.
+    NoSuchModel(ModelId),
+    /// The move gives this model more than one path.
+    ModelListedTwice(ModelId),
+    /// This model's path is longer than its Move.
+    PathTooLong(ModelId),
+    /// The first model's path would take its base through the second, an
+    /// enemy model.
+    CrossesEnemy(ModelId, ModelId),
+    /// The first model would end its move within 1 m of the second, an
+    /// enemy model.
+    TooCloseToEnemy(ModelId, ModelId),
 }
 
 impl fmt::Display for OrderError {
@@ -375,6 +418,16 @@ impl fmt::Display for OrderError {
                 f,
                 "{unit}'s models would not be one group within the spread distance"
             ),
+            Self::NothingMoves(unit) => write!(f, "the move would not move any model of {unit}"),
+            Self::NoSuchModel(model) => write!(f, "{model} does not exist"),
+            Self::ModelListedTwice(model) => write!(f, "{model} is given more than one path"),
+            Self::PathTooLong(model) => write!(f, "{model}'s path is longer than its Move"),
+            Self::CrossesEnemy(model, enemy) => {
+                write!(f, "{model}'s path would cross enemy {enemy}'s base")
+            }
+            Self::TooCloseToEnemy(model, enemy) => {
+                write!(f, "{model} would end within {KEEP_AWAY} of enemy {enemy}")
+            }
         }
     }
 }
@@ -410,6 +463,12 @@ pub enum Event {
     UnitActivated { unit: UnitId },
     /// A unit carried out an action.
     ActionTaken { unit: UnitId, action: Action },
+    /// A unit moved: each model that moved and its full path, starting
+    /// where it stood.
+    UnitMoved {
+        unit: UnitId,
+        paths: Vec<(ModelIndex, Vec<Position>)>,
+    },
     /// A unit was destroyed.
     UnitDestroyed { unit: UnitId },
     /// A unit's activation ended.
@@ -418,8 +477,26 @@ pub enum Event {
     Passed { player: Player, automatic: bool },
     /// A round ended.
     RoundEnded { round: u32 },
+    /// A round was scored, right after it ended: who controls each
+    /// objective, in the battlefield's order (`None` for nobody), and both
+    /// players' scores so far, player A's first. Only matches on a
+    /// battlefield are scored.
+    RoundScored {
+        round: u32,
+        control: Vec<(ObjectiveId, Option<Player>)>,
+        scores: [u32; 2],
+    },
     /// The match ended.
     MatchEnded { result: MatchResult },
+}
+
+/// The activation in progress: its unit, how many actions it has taken and
+/// whether one of them was a move.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct Activation {
+    unit: UnitId,
+    actions_taken: u8,
+    moved: bool,
 }
 
 /// A match in progress or finished.
@@ -433,16 +510,20 @@ pub struct Match {
     round: u32,
     first_player: Player,
     turn: Player,
-    active: Option<UnitId>,
+    activation: Option<Activation>,
     previous_turn_passed: bool,
+    /// Each player's score, player A's first.
+    scores: [u32; 2],
     result: Option<MatchResult>,
 }
 
 impl Match {
     /// Sets up a match with no battlefield: validates the settings and
     /// units, makes the first-player roll with `dice` and starts round 1 at
-    /// once. There is no deployment, so models have no positions. Kept for
-    /// tests of the turn sequence; real matches use [`Match::from_armies`].
+    /// once. There is no deployment, so models have no positions, and no
+    /// objectives, so rounds are never scored and a match that lasts all
+    /// its rounds ends with no winner. Kept for tests of the turn sequence;
+    /// real matches use [`Match::from_armies`].
     ///
     /// Returns the match, waiting for the first player's order, and the
     /// events so far. Unit ids are positions in `units`.
@@ -517,8 +598,9 @@ impl Match {
             round: 0,
             first_player,
             turn: first_player,
-            active: None,
+            activation: None,
             previous_turn_passed: false,
+            scores: [0, 0],
             result: None,
         };
         if game.battlefield.is_some() {
@@ -607,12 +689,24 @@ impl Match {
 
     /// The unit whose activation is in progress, if any.
     pub fn active_unit(&self) -> Option<UnitId> {
-        self.active
+        self.activation.map(|a| a.unit)
+    }
+
+    /// Whether `unit` has taken a move action in its activation in
+    /// progress. False for any unit whose activation is not in progress.
+    pub fn has_moved_this_activation(&self, unit: UnitId) -> bool {
+        self.activation.is_some_and(|a| a.unit == unit && a.moved)
     }
 
     /// How the match ended, or `None` while it is in progress.
     pub fn result(&self) -> Option<MatchResult> {
         self.result
+    }
+
+    /// Each player's score from objectives so far, player A's first. Both
+    /// start at 0, and only change when a round ends.
+    pub fn scores(&self) -> [u32; 2] {
+        self.scores
     }
 
     /// Every unit in the match, in id order.
@@ -639,19 +733,58 @@ impl Match {
             .collect()
     }
 
-    /// The actions `unit` can take right now: those of the unit whose
-    /// activation is in progress, or, when none is, of an eligible unit.
-    /// Empty for any other unit.
+    /// The fully specified actions `unit` can take right now: those of the
+    /// unit whose activation is in progress, or, when none is, of an
+    /// eligible unit. Empty for any other unit. A move is not listed,
+    /// because the player chooses its paths: ask [`Match::can_move`].
     pub fn actions_for(&self, unit: UnitId) -> Vec<Action> {
-        let can_act = match self.active {
-            Some(active) => active == unit && self.result.is_none(),
-            None => self.is_eligible(unit),
-        };
-        if can_act {
+        if self.can_act(unit) {
             self.unit_actions(unit)
         } else {
             Vec::new()
         }
+    }
+
+    /// Whether `unit` could take a move action right now, given legal
+    /// paths: it is the unit whose activation is in progress, or, when none
+    /// is, an eligible unit, it stands on a battlefield and it has an
+    /// action left.
+    pub fn can_move(&self, unit: UnitId) -> bool {
+        self.can_act(unit)
+            && self.battlefield.is_some()
+            && self
+                .unit(unit)
+                .is_some_and(|u| u.placed && !u.models.is_empty())
+            && self.actions_left(unit)
+    }
+
+    /// Whether `unit` may act now: its activation is in progress, or none
+    /// is and it is eligible.
+    fn can_act(&self, unit: UnitId) -> bool {
+        match self.activation {
+            Some(a) => a.unit == unit && self.result.is_none(),
+            None => self.is_eligible(unit),
+        }
+    }
+
+    /// Whether `unit`'s activation (or the one it would start) has an
+    /// action left under [`MAX_ACTIONS`]. A test unit with no models keeps
+    /// only its own test budget.
+    fn actions_left(&self, unit: UnitId) -> bool {
+        let Some(u) = self.unit(unit) else {
+            return false;
+        };
+        if u.destroyed {
+            return false;
+        }
+        if u.models.is_empty() {
+            return true;
+        }
+        let taken = self
+            .activation
+            .filter(|a| a.unit == unit)
+            .map_or(0, |a| a.actions_taken);
+        taken < MAX_ACTIONS
     }
 
     /// Applies one player's order. Returns the events it caused, including
@@ -669,18 +802,27 @@ impl Match {
                 positions,
             } => self.place(player, unit, positions, &mut events),
             Order::Act { unit, action, .. } => {
-                if self.active.is_none() {
-                    self.active = Some(unit);
+                let activation = self.activation.get_or_insert(Activation {
+                    unit,
+                    actions_taken: 0,
+                    moved: false,
+                });
+                let starting = activation.actions_taken == 0;
+                activation.actions_taken += 1;
+                if starting {
                     self.units[unit.0 as usize].activated_this_round = true;
                     events.push(Event::UnitActivated { unit });
                 }
-                events.push(Event::ActionTaken { unit, action });
+                events.push(Event::ActionTaken {
+                    unit,
+                    action: action.clone(),
+                });
                 self.carry_out(unit, action, dice, &mut events);
                 if let Some(result) = self.elimination() {
-                    self.active = None;
+                    self.activation = None;
                     events.push(Event::ActivationEnded { unit });
                     self.end_match(result, &mut events);
-                } else if self.actions_for(unit).is_empty() {
+                } else if self.actions_for(unit).is_empty() && !self.can_move(unit) {
                     self.end_activation(&mut events);
                 }
             }
@@ -714,10 +856,12 @@ impl Match {
         if player != self.turn {
             return Err(OrderError::NotYourTurn(player));
         }
-        match *order {
+        match order {
             Order::Place { .. } => unreachable!("placements were checked above"),
-            Order::Act { unit, action, .. } => {
-                match self.active {
+            &Order::Act {
+                unit, ref action, ..
+            } => {
+                match self.active_unit() {
                     Some(active) if active != unit => {
                         return Err(OrderError::ActivationInProgress(active));
                     }
@@ -727,22 +871,175 @@ impl Match {
                     }
                     None => {}
                 }
-                if !self.actions_for(unit).contains(&action) {
-                    return Err(OrderError::ActionNotAvailable(unit));
+                match action {
+                    Action::Move { paths } => {
+                        if !self.can_move(unit) {
+                            return Err(OrderError::ActionNotAvailable(unit));
+                        }
+                        self.check_move(unit, paths)?;
+                    }
+                    #[cfg(test)]
+                    Action::Test(_) => {
+                        if !self.actions_for(unit).contains(action) {
+                            return Err(OrderError::ActionNotAvailable(unit));
+                        }
+                    }
                 }
             }
             Order::EndActivation { .. } => {
-                if self.active.is_none() {
+                if self.activation.is_none() {
                     return Err(OrderError::NoActivation);
                 }
             }
             Order::Pass { .. } => {
-                if let Some(active) = self.active {
+                if let Some(active) = self.active_unit() {
                     return Err(OrderError::ActivationInProgress(active));
                 }
             }
         }
         Ok(())
+    }
+
+    /// Checks a move by `unit`, which may act now, without changing
+    /// anything. In order: every model named is the unit's and named once;
+    /// some model ends somewhere new; each path is within its model's
+    /// Move; no path crosses an enemy base; no model ends within
+    /// [`KEEP_AWAY`] of an enemy; then, at the final positions, every base
+    /// is on the battlefield, overlaps no other base, and the unit is in
+    /// one group.
+    fn check_move(
+        &self,
+        unit: UnitId,
+        paths: &[(ModelIndex, Vec<Position>)],
+    ) -> Result<(), OrderError> {
+        let battlefield = self
+            .battlefield
+            .as_ref()
+            .expect("a unit that can move stands on a battlefield");
+        let moving = &self.units[unit.0 as usize];
+        let id = |model: ModelIndex| ModelId { unit, model };
+        let mut listed = vec![false; moving.models.len()];
+        for &(model, _) in paths {
+            let slot = listed
+                .get_mut(model as usize)
+                .ok_or(OrderError::NoSuchModel(id(model)))?;
+            if *slot {
+                return Err(OrderError::ModelListedTwice(id(model)));
+            }
+            *slot = true;
+        }
+
+        // Where each listed model starts, and its base.
+        let start = |model: ModelIndex| {
+            moving.models[model as usize]
+                .footprint()
+                .expect("a placed unit's models have positions")
+        };
+        let moves_somewhere = paths.iter().any(|(model, points)| {
+            points
+                .last()
+                .is_some_and(|&end| end != start(*model).center)
+        });
+        if !moves_somewhere {
+            return Err(OrderError::NothingMoves(unit));
+        }
+
+        for (model, points) in paths {
+            let from = start(*model);
+            let limit = i128::from(moving.models[*model as usize].profile.move_distance().0);
+            if path_length(from.center, points) > limit {
+                return Err(OrderError::PathTooLong(id(*model)));
+            }
+        }
+
+        let enemies: Vec<(ModelId, Footprint)> = self
+            .standing_models()
+            .filter(|(other, _)| self.units[other.unit.0 as usize].owner != moving.owner)
+            .collect();
+        for (model, points) in paths {
+            let from = start(*model);
+            let mut leg_start = from.center;
+            for &leg_end in points {
+                for &(enemy, footprint) in &enemies {
+                    if leg_crosses(from.base, leg_start, leg_end, footprint) {
+                        return Err(OrderError::CrossesEnemy(id(*model), enemy));
+                    }
+                }
+                leg_start = leg_end;
+            }
+        }
+
+        // Every model of the unit where it would end, in model order.
+        let mut finals: Vec<Footprint> =
+            (0..moving.models.len() as ModelIndex).map(start).collect();
+        for (model, points) in paths {
+            if let Some(&end) = points.last() {
+                finals[*model as usize].center = end;
+            }
+        }
+        let moved: Vec<ModelIndex> = paths.iter().map(|&(model, _)| model).collect();
+        for &model in &moved {
+            for &(enemy, footprint) in &enemies {
+                if finals[model as usize].within(footprint, KEEP_AWAY) {
+                    return Err(OrderError::TooCloseToEnemy(id(model), enemy));
+                }
+            }
+        }
+
+        for &model in &moved {
+            if !battlefield.holds(finals[model as usize]) {
+                return Err(OrderError::OffBattlefield(id(model)));
+            }
+        }
+        for &model in &moved {
+            let footprint = finals[model as usize];
+            for (other, &standing) in finals.iter().enumerate() {
+                if other != model as usize && footprint.overlaps(standing) {
+                    return Err(OrderError::Overlap(id(model), id(other as ModelIndex)));
+                }
+            }
+            for (other, standing) in self.standing_models() {
+                if other.unit != unit && footprint.overlaps(standing) {
+                    return Err(OrderError::Overlap(id(model), other));
+                }
+            }
+        }
+        if !unit_is_spread_legally(&finals) {
+            return Err(OrderError::UnitSpread(unit));
+        }
+        Ok(())
+    }
+
+    /// Moves a unit's models along paths already checked, and reports it.
+    fn move_unit(
+        &mut self,
+        unit: UnitId,
+        paths: Vec<(ModelIndex, Vec<Position>)>,
+        events: &mut Vec<Event>,
+    ) {
+        let moving = &mut self.units[unit.0 as usize];
+        let mut report = Vec::new();
+        for (model, points) in paths {
+            let Some(&end) = points.last() else {
+                continue;
+            };
+            let model_state = &mut moving.models[model as usize];
+            let start = model_state
+                .position
+                .expect("a placed unit's models have positions");
+            model_state.position = Some(end);
+            let mut path = Vec::with_capacity(points.len() + 1);
+            path.push(start);
+            path.extend(points);
+            report.push((model, path));
+        }
+        if let Some(activation) = &mut self.activation {
+            activation.moved = true;
+        }
+        events.push(Event::UnitMoved {
+            unit,
+            paths: report,
+        });
     }
 
     /// Checks a placement by `player`, whose placement it is, without
@@ -806,9 +1103,10 @@ impl Match {
         Ok(())
     }
 
-    /// Every model on the battlefield and its base.
+    /// Every model on the battlefield and its base. A destroyed unit's
+    /// models are gone.
     fn standing_models(&self) -> impl Iterator<Item = (ModelId, Footprint)> + '_ {
-        self.units.iter().flat_map(|u| {
+        self.units.iter().filter(|u| !u.destroyed).flat_map(|u| {
             u.models.iter().enumerate().filter_map(move |(i, model)| {
                 let id = ModelId {
                     unit: u.id,
@@ -890,7 +1188,7 @@ impl Match {
     }
 
     fn end_activation(&mut self, events: &mut Vec<Event>) {
-        if let Some(unit) = self.active.take() {
+        if let Some(Activation { unit, .. }) = self.activation.take() {
             events.push(Event::ActivationEnded { unit });
             self.previous_turn_passed = false;
             self.start_turn(self.turn.other(), events);
@@ -907,10 +1205,62 @@ impl Match {
         }
     }
 
+    /// How many models of player A and of player B count toward
+    /// `objective`: placed, not destroyed, and within the control range.
+    fn models_counting(&self, objective: &Objective) -> [usize; 2] {
+        let mut counts = [0, 0];
+        for unit in self.units.iter().filter(|u| !u.destroyed) {
+            let near = unit
+                .models
+                .iter()
+                .filter(|m| m.health > 0)
+                .filter_map(Model::footprint)
+                .filter(|&f| objective.in_range(f))
+                .count();
+            counts[player_index(unit.owner)] += near;
+        }
+        counts
+    }
+
+    /// Who controls each objective, from where models stand now.
+    fn control(&self) -> Vec<(ObjectiveId, Option<Player>)> {
+        let Some(battlefield) = &self.battlefield else {
+            return Vec::new();
+        };
+        battlefield
+            .objectives()
+            .iter()
+            .enumerate()
+            .map(|(i, objective)| {
+                let [a, b] = self.models_counting(objective);
+                (ObjectiveId(i as u32), controller(a, b))
+            })
+            .collect()
+    }
+
+    /// Scores the round that just ended: 1 point per objective controlled.
+    fn score_round(&mut self, events: &mut Vec<Event>) {
+        if self.battlefield.is_none() {
+            return;
+        }
+        let control = self.control();
+        for player in control.iter().filter_map(|&(_, p)| p) {
+            self.scores[player_index(player)] += 1;
+        }
+        events.push(Event::RoundScored {
+            round: self.round,
+            control,
+            scores: self.scores,
+        });
+    }
+
     fn end_round(&mut self, events: &mut Vec<Event>) {
         events.push(Event::RoundEnded { round: self.round });
+        self.score_round(events);
         if self.round >= self.settings.rounds {
-            self.end_match(MatchResult { winner: None }, events);
+            let [a, b] = self.scores;
+            let winner = controller(a as usize, b as usize);
+            self.end_match(MatchResult { winner }, events);
             return;
         }
         self.round += 1;
@@ -935,30 +1285,36 @@ impl Match {
         events.push(Event::MatchEnded { result });
     }
 
-    /// Every action a unit has, ignoring whether it may act now.
+    /// Every fully specified action a unit has, ignoring whether it may act
+    /// now. Moves are not listed: see [`Match::can_move`].
     #[cfg(not(test))]
     fn unit_actions(&self, _unit: UnitId) -> Vec<Action> {
         Vec::new()
     }
 
+    /// Carries out an action already checked.
     #[cfg(not(test))]
     fn carry_out(
         &mut self,
-        _unit: UnitId,
+        unit: UnitId,
         action: Action,
         _dice: &mut impl Dice,
-        _events: &mut Vec<Event>,
+        events: &mut Vec<Event>,
     ) {
-        match action {}
+        match action {
+            Action::Move { paths } => self.move_unit(unit, paths, events),
+        }
     }
 
-    /// Every action a unit has, ignoring whether it may act now.
+    /// Every fully specified action a unit has, ignoring whether it may act
+    /// now. Moves are not listed: see [`Match::can_move`].
     #[cfg(test)]
     fn unit_actions(&self, unit: UnitId) -> Vec<Action> {
         let Some(u) = self.unit(unit) else {
             return Vec::new();
         };
-        if u.destroyed || u.test_actions_taken >= u.test_budget.actions {
+        if u.destroyed || u.test_actions_taken >= u.test_budget.actions || !self.actions_left(unit)
+        {
             return Vec::new();
         }
         let mut list = vec![Action::Test(TestAction::Step)];
@@ -981,8 +1337,11 @@ impl Match {
         _dice: &mut impl Dice,
         events: &mut Vec<Event>,
     ) {
+        let test_action = match action {
+            Action::Move { paths } => return self.move_unit(unit, paths, events),
+            Action::Test(test_action) => test_action,
+        };
         self.units[unit.0 as usize].test_actions_taken += 1;
-        let Action::Test(test_action) = action;
         let targets = match test_action {
             TestAction::Step => vec![],
             TestAction::Destroy(target) => vec![target],
@@ -1618,20 +1977,8 @@ mod tests {
         assert_eq!(game.round(), 1);
     }
 
-    // Requirement: Match end without a winner
-
-    #[test]
-    fn both_sides_survive() {
-        let mut game = start(rounds(5), &units(2, 2, 1), A);
-        // Every unit activates every round; nobody is destroyed.
-        while let Some(player) = game.turn() {
-            let unit = game.eligible_units(player)[0];
-            ok(&mut game, step(player, unit.0));
-        }
-        assert_eq!(game.round(), 5);
-        assert_eq!(game.result(), Some(MatchResult { winner: None }));
-        assert!(game.units().iter().all(|u| !u.destroyed()));
-    }
+    // Requirement: Higher score wins at match end is tested in
+    // `objective_tests`, which replaces "Match end without a winner".
 
     // Requirement: A side with no units left loses
 

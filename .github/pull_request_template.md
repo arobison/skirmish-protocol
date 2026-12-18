@@ -4,7 +4,7 @@ A code PR with no label takes its spec PR's tier.
 
 - tier-0: no observable behavior change (refactor, tooling, docs, a fix that
   restores specified behavior). One PR. May not add or change requirements
-  or the test of an approved scenario.
+  or the test of an approved scenario (add-only setup edits excepted, ADR 0019).
 - tier-1: new or changed behavior. Spec PR ("Refs #N"), then code PR ("Closes #N").
 - tier-2: tier 1 plus a design review: a new public interface or data format,
   impact on other teams, or high uncertainty. The spec PR adds an ADR or a

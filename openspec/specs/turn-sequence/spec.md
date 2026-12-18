@@ -210,14 +210,6 @@ When one player has no units left that are not destroyed, the match SHALL end at
 - **WHEN** one action destroys the last unit of both players
 - **THEN** the match ends at once with no winner
 
-### Requirement: Match end without a winner
-When the last round ends and both sides still have units, the match SHALL end with no winner. Why: winning on objectives comes in a later change; until then only wiping out a side decides a match.
-
-#### Scenario: Both sides survive
-- **GIVEN** a 5-round match in which both players still have units
-- **WHEN** round 5 ends
-- **THEN** the match ends with no winner
-
 ### Requirement: Orders out of turn are rejected
 An order from the player whose turn it is not SHALL be rejected with no change to the match.
 
@@ -241,3 +233,39 @@ Replaying a match with the same settings, the same units, the same dice seed and
 - **GIVEN** a recorded 5-round match with seed 42 and its list of orders
 - **WHEN** the match is played again from the same setup, seed 42 and the same orders
 - **THEN** every reported event, including the first-player roll, matches the recording
+
+### Requirement: Two actions per activation
+An activation SHALL allow at most 2 actions, in any order, and the same action may be taken twice. Why: a small budget makes the order of actions a real choice (pillar 1) and keeps turns quick (pillar 5).
+
+#### Scenario: Move twice
+- **GIVEN** player A's unit X is activated
+- **WHEN** unit X takes two move actions
+- **THEN** both are carried out, the activation ends, and the turn goes to player B
+
+#### Scenario: One action then end
+- **GIVEN** player A's unit X has taken one move action
+- **WHEN** player A ends unit X's activation
+- **THEN** the activation ends after 1 action and the turn goes to player B
+
+### Requirement: Higher score wins at match end
+When the last round ends and both sides still have units, the match SHALL end with the player with the higher score as the winner, or with no winner if the scores are equal. Why: a fixed-length match needs a winner without hunting down every unit (pillar 5).
+
+#### Scenario: Higher score wins
+- **GIVEN** a 5-round match in which both players still have units
+- **WHEN** round 5 is scored and player A's score is 7 and player B's is 5
+- **THEN** the match ends and player A wins
+
+#### Scenario: Equal scores
+- **GIVEN** a 5-round match in which both players still have units
+- **WHEN** round 5 is scored and both scores are 4
+- **THEN** the match ends with no winner
+
+#### Scenario: Last round decides it
+- **GIVEN** a 5-round match where player A's score is 6 and player B's is 5 after round 4
+- **WHEN** round 5 ends with player B controlling two objectives and player A none
+- **THEN** the match ends and player B wins, 7 to 6
+
+#### Scenario: Wipeout beats score
+- **GIVEN** round 4 of 5, player A's score is 1 and player B's is 8, and player B has one unit left
+- **WHEN** player A's action destroys it
+- **THEN** the match ends at once and player A wins

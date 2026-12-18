@@ -252,15 +252,167 @@ function judgeCommit(commit, changedTests) {
   return problems;
 }
 
-// Slugs in `protectedSet` whose test bodies differ between two test indexes.
-function changedProtectedTests(before, after, protectedSet) {
-  const norm = (list) => (list || []).map((t) => t.body.replace(/\s+/g, ' ').trim()).sort().join('\n');
+// ---------- add-only test setup edits (ADR 0019) ----------
+
+// Split a Rust test body into tokens. Code tokens are identifiers, numbers
+// and single punctuation marks. A string literal's quotes are code tokens and
+// its contents are split into `str` tokens, so adding `move = 6.0` inside a
+// TOML string is an insertion. Each whitespace character in a string is its
+// own token, so a changed message is never mistaken for the same one. A
+// comment is one `comment` token.
+function testTokens(src) {
   const out = [];
-  for (const s of protectedSet) {
-    if (!before.has(s)) continue; // never had a test: nothing to protect
-    if (norm(before.get(s)) !== norm(after.get(s))) out.push(s);
+  const strTokens = (s) => {
+    for (const m of s.matchAll(/\\.|\w+|[^\w]/gs)) out.push({ k: 'str', v: m[0] });
+  };
+  let i = 0;
+  while (i < src.length) {
+    const c = src[i];
+    const rest = src.slice(i);
+    let m;
+    if (/\s/.test(c)) {
+      i++;
+    } else if (rest.startsWith('//')) {
+      const end = src.indexOf('\n', i);
+      const stop = end < 0 ? src.length : end;
+      out.push({ k: 'comment', v: src.slice(i, stop) });
+      i = stop;
+    } else if (rest.startsWith('/*')) {
+      const end = src.indexOf('*/', i + 2);
+      const stop = end < 0 ? src.length : end + 2;
+      out.push({ k: 'comment', v: src.slice(i, stop) });
+      i = stop;
+    } else if ((m = rest.match(/^b?r(#*)"/))) {
+      const close = `"${m[1]}`;
+      const end = src.indexOf(close, i + m[0].length);
+      const stop = end < 0 ? src.length : end;
+      out.push({ k: 'code', v: m[0] });
+      strTokens(src.slice(i + m[0].length, stop));
+      out.push({ k: 'code', v: close });
+      i = stop + close.length;
+    } else if ((m = rest.match(/^b?"/))) {
+      let j = i + m[0].length;
+      while (j < src.length && src[j] !== '"') j += src[j] === '\\' ? 2 : 1;
+      out.push({ k: 'code', v: m[0] });
+      strTokens(src.slice(i + m[0].length, j));
+      out.push({ k: 'code', v: '"' });
+      i = j + 1;
+    } else if ((m = rest.match(/^'(\\.[^']*|[^\\'])'/))) {
+      out.push({ k: 'code', v: m[0] });
+      i += m[0].length;
+    } else if ((m = rest.match(/^[A-Za-z_]\w*|^\d[\w.]*/))) {
+      out.push({ k: 'code', v: m[0] });
+      i += m[0].length;
+    } else {
+      out.push({ k: 'code', v: c });
+      i++;
+    }
   }
   return out;
+}
+
+// Code an add-only edit may not insert: anything that can skip, branch,
+// rebind, negate or comment out what the test checks.
+const ADD_ONLY_FORBIDDEN = new Set([
+  'return', 'if', 'else', 'match', 'loop', 'while', 'for', 'break', 'continue', 'let', 'mut', 'fn',
+  'unsafe', 'panic', 'unreachable', 'todo', 'unimplemented', 'process', 'exit', 'abort', 'macro_rules',
+  'cfg', 'ignore', 'should_panic', '!', '=', ';', '#', '?', '|', '&', '<', '>',
+]);
+
+// Indexes of tokens inside an assertion macro's brackets (assert!, assert_eq!, ...).
+function assertionSpans(tokens) {
+  const inside = new Set();
+  for (let i = 0; i + 2 < tokens.length; i++) {
+    const t = tokens[i];
+    if (t.k !== 'code' || !/^(debug_)?assert\w*$/.test(t.v) || tokens[i + 1].v !== '!') continue;
+    const open = tokens[i + 2].v;
+    const close = { '(': ')', '[': ']', '{': '}' }[open];
+    if (!close) continue;
+    let depth = 0;
+    for (let j = i + 2; j < tokens.length; j++) {
+      if (tokens[j].k === 'code' && tokens[j].v === open) depth++;
+      if (tokens[j].k === 'code' && tokens[j].v === close) depth--;
+      inside.add(j);
+      if (depth === 0) break;
+    }
+  }
+  return inside;
+}
+
+// Is `after` the test body `before` with only setup added? True when every
+// token of `before` survives in order, nothing is inserted inside an
+// assertion, and no inserted code token is in ADD_ONLY_FORBIDDEN. Text added
+// inside string literals (such as a TOML field) is allowed outside assertions.
+// Why: a new required data field (base size, Move) makes approved tests add a
+// value to the models they build, without changing what they check.
+function isAddOnlyEdit(before, after) {
+  const a = testTokens(before);
+  const b = testTokens(after);
+  if (b.length <= a.length) return false;
+  const same = (x, y) => x.k === y.k && x.v === y.v;
+  // Longest common subsequence; bodies are small, so O(n*m) is fine.
+  const n = a.length;
+  const m = b.length;
+  const dp = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      dp[i][j] = same(a[i], b[j]) ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  if (dp[0][0] !== n) return false; // something was removed or replaced
+  const kept = new Set();
+  for (let i = 0, j = 0; i < n && j < m; ) {
+    if (same(a[i], b[j]) && dp[i][j] === dp[i + 1][j + 1] + 1) {
+      kept.add(j);
+      i++;
+      j++;
+    } else if (dp[i][j + 1] >= dp[i + 1][j]) {
+      j++;
+    } else {
+      i++;
+    }
+  }
+  const asserts = assertionSpans(b);
+  for (let j = 0; j < m; j++) {
+    if (kept.has(j)) continue;
+    const t = b[j];
+    if (asserts.has(j)) return false;
+    if (t.k === 'comment') return false;
+    if (t.k === 'code' && (ADD_ONLY_FORBIDDEN.has(t.v) || /^(debug_)?assert/.test(t.v))) return false;
+  }
+  return true;
+}
+
+// Edits to protected scenario tests between two test indexes, split into
+// `changed` (any other edit or removal) and `addOnly` (setup added, ADR 0019).
+function protectedTestEdits(before, after, protectedSet) {
+  const norm = (body) => JSON.stringify(testTokens(body));
+  const changed = [];
+  const addOnly = [];
+  for (const s of protectedSet) {
+    if (!before.has(s)) continue; // never had a test: nothing to protect
+    const key = (t) => `${t.file}::${t.name}`;
+    const was = new Map(before.get(s).map((t) => [key(t), t.body]));
+    const now = new Map((after.get(s) || []).map((t) => [key(t), t.body]));
+    let kind = 'same';
+    if (was.size !== now.size || [...was.keys()].some((k) => !now.has(k))) kind = 'changed';
+    for (const [k, body] of was) {
+      if (kind === 'changed') break;
+      const next = now.get(k);
+      if (norm(body) === norm(next)) continue;
+      if (isAddOnlyEdit(body, next)) kind = 'addOnly';
+      else kind = 'changed';
+    }
+    if (kind === 'changed') changed.push(s);
+    else if (kind === 'addOnly') addOnly.push(s);
+  }
+  return { changed, addOnly };
+}
+
+// Slugs in `protectedSet` whose tests changed in a way other than an
+// add-only setup edit (ADR 0019).
+function changedProtectedTests(before, after, protectedSet) {
+  return protectedTestEdits(before, after, protectedSet).changed;
 }
 
 function parseNameStatus(text) {
@@ -407,6 +559,9 @@ module.exports = {
   classify,
   judgeCommit,
   changedProtectedTests,
+  protectedTestEdits,
+  isAddOnlyEdit,
+  testTokens,
   parseNameStatus,
   isSpecCommit,
   JUDGE_PATHS,
