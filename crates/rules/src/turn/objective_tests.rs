@@ -348,6 +348,9 @@ fn higher_score_wins() {
     assert_eq!(game.result(), Some(MatchResult { winner: Some(A) }));
 }
 
+// Also covers "Both sides survive" until archive removes it: its
+// requirement is REMOVED and its test moves here.
+// Scenario: Both sides survive
 #[test]
 fn equal_scores() {
     let mut game = last_round([3, 3]);
