@@ -93,7 +93,7 @@ const changeDeltas = (rev, changes) => {
 const testIndexCache = new Map();
 function testIndex(rev) {
   const key = rev === null ? '<worktree>' : rev;
-  if (!testIndexCache.has(key)) testIndexCache.set(key, lib.indexTests(readAll(rev, 'crates', /\.rs$/)));
+  if (!testIndexCache.has(key)) testIndexCache.set(key, lib.indexTests({ ...readAll(rev, 'crates', lib.TEST_FILE), ...readAll(rev, 'web', lib.TEST_FILE) }));
   return testIndexCache.get(key);
 }
 
@@ -209,8 +209,8 @@ function judge() {
   for (const sha of commits) {
     const message = git('log', '-1', '--format=%B', sha);
     const files = lib.parseNameStatus(git('diff-tree', '--no-commit-id', '-r', '-M', '--name-status', sha));
-    const touchesRust = files.some((f) => /\.rs$/.test(f.path) || (f.oldPath && /\.rs$/.test(f.oldPath)));
-    const edits = touchesRust ? lib.protectedTestEdits(testIndex(`${sha}^`), testIndex(sha), prot) : { changed: [], addOnly: [] };
+    const touchesTests = files.some((f) => lib.TEST_FILE.test(f.path) || (f.oldPath && lib.TEST_FILE.test(f.oldPath)));
+    const edits = touchesTests ? lib.protectedTestEdits(testIndex(`${sha}^`), testIndex(sha), prot) : { changed: [], addOnly: [] };
     problems.push(...lib.judgeCommit({ sha, message, files }, edits.changed));
     if (!lib.isSpecCommit(message)) warnings.push(...addOnlyWarnings(sha.slice(0, 7), edits.addOnly));
   }
