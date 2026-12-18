@@ -1,6 +1,15 @@
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
+  plugins: [
+    {
+      // The deployed Worker stamps the build into `{{BUILD}}` (crates/server).
+      // `npm run dev` has no Worker, so it shows a local build: `dev`.
+      name: 'local-build-id',
+      apply: 'serve',
+      transformIndexHtml: (html) => html.replaceAll('{{BUILD}}', 'dev'),
+    },
+  ],
   // The page reads the starter files from data/ at the repository root.
   server: { fs: { allow: ['..'] } },
   // three.js with the WebGPU renderer is about 850 kB on its own.
