@@ -16,15 +16,15 @@
 
 ## 3. Camera
 
-- [ ] 3.1 Orbit controller with first view and limits; verify with "First view of a 60 by 44 map", "Drag sideways", "Drag down past the limit", "Drag up past straight down", "Zoom in past the limit", "Zoom out past the limit" and "Pan past the east edge"
-- [ ] 3.2 Top-down toggle on T and a HUD button; verify with "Snap to top-down" and "Snap back"
+- [x] 3.1 Orbit controller with first view and limits; verify with "First view of a 60 by 44 map", "Drag sideways", "Drag down past the limit", "Drag up past straight down", "Zoom in past the limit", "Zoom out past the limit" and "Pan past the east edge"
+- [x] 3.2 Top-down toggle on T and a HUD button; verify with "Snap to top-down" and "Snap back"
 
 ## 4. Picking and panel
 
-- [ ] 4.1 Raycast picking with the click/drag rule; verify with "Pick an enemy model", "Two models under the pointer", "Model behind terrain", "Orbit from a model", "Small slip", "Click the table" and "Escape"
-- [ ] 4.2 Highlight the selected model and its unit; verify with "Squad member selected"
-- [ ] 4.3 HTML panel for unit, stat line and weapons; verify with "Squad that lost two models", "Wounded leader", "No Ward", "Rifle in the panel" and "Unarmed model"
-- [ ] 4.4 Document how to build and run the page in `web/README.md`; verify cargo test, clippy, `npm test`, `npm run build` and the fitness check pass
+- [x] 4.1 Raycast picking with the click/drag rule; verify with "Pick an enemy model", "Two models under the pointer", "Model behind terrain", "Orbit from a model", "Small slip", "Click the table" and "Escape"
+- [x] 4.2 Highlight the selected model and its unit; verify with "Squad member selected"
+- [x] 4.3 HTML panel for unit, stat line and weapons; verify with "Squad that lost two models", "Wounded leader", "No Ward", "Rifle in the panel" and "Unarmed model"
+- [x] 4.4 Document how to build and run the page in `web/README.md`; verify cargo test, clippy, `npm test`, `npm run build` and the fitness check pass
 
 ## Workflow follow-up
 
