@@ -2,6 +2,7 @@
 name = "Test Faction B"
 
 [weapons.Carbine]
+kind = "ranged"
 attacks = 1
 accuracy = 3
 power = 3
@@ -9,6 +10,7 @@ penetration = 0
 damage = 1
 
 [weapons."Heavy Cannon"]
+kind = "ranged"
 attacks = 1
 accuracy = 5
 power = 8

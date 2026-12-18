@@ -2,6 +2,7 @@
 name = "Test Faction A"
 
 [weapons.Rifle]
+kind = "ranged"
 attacks = 2
 accuracy = 4      # 4 means 4+
 power = 4
@@ -9,6 +10,7 @@ penetration = 0
 damage = 1
 
 [weapons.Pistol]
+kind = "ranged"
 attacks = 1
 accuracy = 3
 power = 4
@@ -16,6 +18,7 @@ penetration = 0
 damage = 1
 
 [weapons.Blade]
+kind = "close"
 attacks = 3
 accuracy = 3
 power = 4

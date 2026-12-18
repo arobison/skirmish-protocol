@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use rules::army::{
-    Army, InvalidStat, MAX_UNIT_MODELS, ModelProfile, Stat, UnitProfile, WeaponProfile,
+    Army, InvalidStat, MAX_UNIT_MODELS, ModelProfile, Stat, UnitProfile, WeaponKind, WeaponProfile,
 };
 use rules::battlefield::{MIN_BASE, MIN_HEIGHT, MIN_MOVE, Tenths};
 use toml::{Table, Value};
@@ -108,7 +108,14 @@ fn meters_to_tenths(value: &Value) -> Result<Tenths, String> {
 }
 
 const FACTION_KEYS: &[&str] = &["name", "weapons", "units"];
-const WEAPON_KEYS: &[&str] = &["attacks", "accuracy", "power", "penetration", "damage"];
+const WEAPON_KEYS: &[&str] = &[
+    "kind",
+    "attacks",
+    "accuracy",
+    "power",
+    "penetration",
+    "damage",
+];
 const UNIT_KEYS: &[&str] = &["name", "models"];
 const MODEL_KEYS: &[&str] = &[
     "count",
@@ -328,14 +335,33 @@ impl Walk<'_> {
                 self.unknown_keys(&location, fields, WEAPON_KEYS);
                 let stats =
                     WEAPON_STATS.map(|(key, stat)| self.required(&location, fields, key, stat));
+                let kind = self.weapon_kind(&location, fields);
                 let [attacks, accuracy, power, penetration, damage] = stats;
                 WeaponProfile::new(name, attacks?, accuracy?, power?, penetration?, damage?)
                     .map_err(|e| self.invalid(&location, e))
                     .ok()
+                    .zip(kind)
+                    .map(|(weapon, kind)| weapon.with_kind(kind))
             });
             weapons.insert(name.clone(), weapon);
         }
         weapons
+    }
+
+    /// A weapon's required kind, "close" or "ranged" (ADR 0018), or `None`
+    /// after reporting the problem.
+    fn weapon_kind(&mut self, location: &[String], fields: &Table) -> Option<WeaponKind> {
+        match self.text(location, fields, "kind", "kind")?.as_str() {
+            "close" => Some(WeaponKind::Close),
+            "ranged" => Some(WeaponKind::Ranged),
+            other => {
+                self.problem(
+                    location,
+                    format!("kind {other:?} is not \"close\" or \"ranged\""),
+                );
+                None
+            }
+        }
     }
 
     /// Reports an error from a profile constructor. The walk checks every
