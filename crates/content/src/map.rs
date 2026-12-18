@@ -1,15 +1,16 @@
-//! Map files: the battlefield's size and deployment zones (spec:
-//! `battlefield`).
+//! Map files: the battlefield's size, deployment zones and objectives
+//! (specs: `battlefield`, `objectives`).
 
-use rules::battlefield::{Battlefield, MIN_BATTLEFIELD_SIZE, Position, Tenths, Zone};
+use rules::battlefield::{Battlefield, MIN_BATTLEFIELD_SIZE, Objective, Position, Tenths, Zone};
 use rules::turn::Player;
 use toml::{Table, Value};
 
 use crate::{Problem, Walk, malformed};
 
-const MAP_KEYS: &[&str] = &["name", "width", "depth", "zones"];
+const MAP_KEYS: &[&str] = &["name", "width", "depth", "zones", "objectives"];
 const ZONES_KEYS: &[&str] = &["a", "b"];
 const ZONE_KEYS: &[&str] = &["min", "max"];
+const OBJECTIVE_KEYS: &[&str] = &["name", "at"];
 
 /// Reads one map file into its battlefield.
 ///
@@ -58,6 +59,12 @@ impl Walk<'_> {
         let width = size(self, "width");
         let depth = size(self, "depth");
         let zones = self.zones(top.get("zones"), explained.contains(&"zones"), width, depth);
+        let objectives = self.objectives(
+            top.get("objectives"),
+            explained.contains(&"objectives"),
+            width,
+            depth,
+        );
         let [zone_a, zone_b] = zones;
         let (zone_a, zone_b) = (zone_a?, zone_b?);
         if zone_a.overlaps(&zone_b) {
@@ -71,9 +78,100 @@ impl Walk<'_> {
             );
             return None;
         }
+        let objectives = objectives?;
         Battlefield::new(name?, width?, depth?, zone_a, zone_b)
+            .and_then(|field| field.with_objectives(objectives))
             .map_err(|e| self.problem(&[], e.to_string()))
             .ok()
+    }
+
+    /// Every objective, or `None` if any has a problem or there are none.
+    /// `explained` is true when a misspelled key already accounts for the
+    /// whole list being missing.
+    fn objectives(
+        &mut self,
+        value: Option<&Value>,
+        explained: bool,
+        width: Option<Tenths>,
+        depth: Option<Tenths>,
+    ) -> Option<Vec<Objective>> {
+        let list_location = ["objectives".to_owned()];
+        let tables = match value {
+            None if explained => return None,
+            None => Vec::new(),
+            Some(value) => self.table_list(&list_location, "objectives", value)?,
+        };
+        if tables.is_empty() {
+            self.problem(&list_location, "the map has no objectives");
+            return None;
+        }
+        let mut objectives = Some(Vec::new());
+        let mut names: Vec<&str> = Vec::new();
+        for (i, fields) in tables.into_iter().enumerate() {
+            let objective = self.objective(i + 1, fields, &names, width, depth);
+            if let Some(Value::String(name)) = fields.get("name") {
+                names.push(name);
+            }
+            objectives = objectives.zip(objective).map(|(mut list, objective)| {
+                list.push(objective);
+                list
+            });
+        }
+        objectives
+    }
+
+    /// One objective, numbered from 1 in problems. `earlier` holds the
+    /// names of the objectives listed before it.
+    fn objective(
+        &mut self,
+        number: usize,
+        fields: &Table,
+        earlier: &[&str],
+        width: Option<Tenths>,
+        depth: Option<Tenths>,
+    ) -> Option<Objective> {
+        let location = [match fields.get("name") {
+            Some(Value::String(name)) => format!("objective {number} {name:?}"),
+            _ => format!("objective {number}"),
+        }];
+        let explained = self.unknown_keys_suggesting(&location, fields, OBJECTIVE_KEYS);
+        let name = if explained.contains(&"name") {
+            None
+        } else {
+            self.text(&location, fields, "name", "the objective's name")
+        };
+        let mut duplicate = false;
+        if let Some(name) = name.as_deref().filter(|n| earlier.contains(n)) {
+            duplicate = true;
+            self.problem(
+                &location,
+                format!("another objective is already named {name:?}; each name must differ"),
+            );
+        }
+        let at = match fields.get("at") {
+            None if explained.contains(&"at") => None,
+            None => {
+                self.problem(&location, "at is missing");
+                None
+            }
+            Some(value) => self.point(&location, "at", value),
+        }?;
+        if let (Some(width), Some(depth)) = (width, depth) {
+            let origin = Tenths(0);
+            if at.x < origin || at.y < origin || at.x > width || at.y > depth {
+                self.problem(
+                    &location,
+                    format!(
+                        "the objective at {at} lies outside the battlefield; the battlefield is {width} by {depth}"
+                    ),
+                );
+                return None;
+            }
+        }
+        if duplicate {
+            return None;
+        }
+        Some(Objective::new(name?, at))
     }
 
     /// Both zones, each `None` if it has a problem. `explained` is true when

@@ -1,6 +1,6 @@
 # content
 
-Reads Skirmish Protocol faction files and map files into the rules crate's types (ADR 0014). It implements the parsing half of the OpenSpec changes `add-army-data` (capability `army-data`) and `add-battlefield` (map files, capability `battlefield`); the profile types, battlefield and match setup live in `crates/rules` (`rules::army`, `rules::battlefield`, `rules::turn::Match::from_armies`).
+Reads Skirmish Protocol faction files and map files into the rules crate's types (ADR 0014). It implements the parsing half of the OpenSpec changes `add-army-data` (capability `army-data`) `add-battlefield` (map files, capability `battlefield`) and `add-objectives` (objectives in map files, capability `objectives`); the profile types, battlefield and match setup live in `crates/rules` (`rules::army`, `rules::battlefield`, `rules::turn::Match::from_armies`).
 
 The crate does no file I/O, so it runs on the server and in WebAssembly. The caller reads the file and passes its name and text in. `crates/rules` stays free of dependencies (ADR 0003); this crate depends on `rules` and `toml`.
 
@@ -8,11 +8,11 @@ The crate does no file I/O, so it runs on the server and in WebAssembly. The cal
 
 - `parse_faction(file_name: &str, text: &str) -> Result<rules::army::Army, Vec<Problem>>`: reads one faction file. A file with any problem produces no army. A well-formed file reports every problem it has at once; a file that is not valid TOML reports one problem naming the line where it stops being readable.
 - `parse_map(file_name: &str, text: &str) -> Result<rules::battlefield::Battlefield, Vec<Problem>>`: reads one map file, checked the same way.
-- `Problem { file, location, message }`: one problem. `location` runs from outermost to innermost (`unit "Line Squad"`, `model entry 2`; `weapon "Rifle"`; `army`; `zone b (player B)`; `zones`; `line 7`). It displays as `test-faction-a.toml: unit "Line Squad", model entry 2: Health 0 is below 1`.
+- `Problem { file, location, message }`: one problem. `location` runs from outermost to innermost (`unit "Line Squad"`, `model entry 2`; `weapon "Rifle"`; `army`; `zone b (player B)`; `zones`; `objective 2 "Center"`; `objectives`; `line 7`). It displays as `test-faction-a.toml: unit "Line Squad", model entry 2: Health 0 is below 1`.
 
 ## Lengths
 
-Lengths (bases, Move, map sizes, zone corners) are in meters, with at most one decimal place: `1`, `1.0`, `0.1` and `60.7` are lengths; `1.25` is a problem. The rules crate stores them as whole tenths of a meter (ADR 0016). This crate is the only place a float is read; it is converted to tenths at once.
+Lengths (bases, Move, map sizes, zone corners, objective positions) are in meters, with at most one decimal place: `1`, `1.0`, `0.1` and `60.7` are lengths; `1.25` is a problem. The rules crate stores them as whole tenths of a meter (ADR 0016). This crate is the only place a float is read; it is converted to tenths at once.
 
 ## Faction file format
 
@@ -81,6 +81,20 @@ name = "Test Field"
 width = 60          # meters across, at least 1
 depth = 44          # meters from player A's edge to player B's, at least 1
 
+# Objectives: named points players score for controlling (capability
+# `objectives`). A map needs at least one; problems number them from 1.
+[[objectives]]
+name = "North"      # each objective's name must differ
+at = [30, 8]        # [x, y]; on the battlefield, edges included
+
+[[objectives]]
+name = "Center"
+at = [30, 22]
+
+[[objectives]]
+name = "South"
+at = [30, 36]
+
 [zones.a]           # player A's deployment zone
 min = [0, 0]        # [x, y] of the lower corner
 max = [60, 12]      # [x, y] of the upper corner
@@ -90,7 +104,7 @@ min = [0, 32]
 max = [60, 44]
 ```
 
-Each zone must have area and lie on the battlefield, and the two zones must not overlap (sharing an edge is allowed). A misspelled field that is close to a missing one (`widht` for `width`) is one problem that suggests the right name, not two.
+Each zone must have area and lie on the battlefield, and the two zones must not overlap (sharing an edge is allowed). Each objective must lie on the battlefield (its edges count) and have a name no other objective has, and a map with no objectives is a problem. The objectives can come anywhere among the tables; the fixture lists them before the zones. A misspelled field that is close to a missing one (`widht` for `width`) is one problem that suggests the right name, not two.
 
 The fixtures in `tests/fixtures/` are two small placeholder factions and a placeholder map used by the tests; they are not real content.
 
@@ -130,9 +144,10 @@ assert_eq!(
     r#"bad.toml: unit "Line Squad", model entry 1: Health 0 is below 1"#
 );
 
-let map = "name = \"Field\"\nwidth = 30\ndepth = 20.5\n\n[zones.a]\nmin = [0, 0]\nmax = [30, 6]\n\n[zones.b]\nmin = [0, 14.5]\nmax = [30, 20.5]\n";
+let map = "name = \"Field\"\nwidth = 30\ndepth = 20.5\n\n[[objectives]]\nname = \"Middle\"\nat = [15, 10.2]\n\n[zones.a]\nmin = [0, 0]\nmax = [30, 6]\n\n[zones.b]\nmin = [0, 14.5]\nmax = [30, 20.5]\n";
 let field = content::parse_map("field.toml", map).unwrap();
 assert_eq!(field.depth(), rules::battlefield::Tenths(205));
+assert_eq!(field.objectives()[0].at, rules::battlefield::Position::new(150, 102));
 ```
 
 ## Checks

@@ -15,7 +15,8 @@ use std::fmt;
 
 use crate::army::{Army, ModelProfile, UnitProfile};
 use crate::battlefield::{
-    Battlefield, Footprint, Position, Tenths, leg_crosses, path_length, unit_is_spread_legally,
+    Battlefield, Footprint, Objective, ObjectiveId, Position, Tenths, controller, leg_crosses,
+    path_length, unit_is_spread_legally,
 };
 use crate::dice::Dice;
 
@@ -23,6 +24,8 @@ use crate::dice::Dice;
 mod deployment_tests;
 #[cfg(test)]
 mod movement_tests;
+#[cfg(test)]
+mod objective_tests;
 #[cfg(test)]
 mod random_play;
 
@@ -55,6 +58,15 @@ impl Player {
             Self::A => Self::B,
             Self::B => Self::A,
         }
+    }
+}
+
+/// Where `player`'s entry is in a pair such as the scores: 0 for player A,
+/// 1 for player B.
+fn player_index(player: Player) -> usize {
+    match player {
+        Player::A => 0,
+        Player::B => 1,
     }
 }
 
@@ -465,6 +477,15 @@ pub enum Event {
     Passed { player: Player, automatic: bool },
     /// A round ended.
     RoundEnded { round: u32 },
+    /// A round was scored, right after it ended: who controls each
+    /// objective, in the battlefield's order (`None` for nobody), and both
+    /// players' scores so far, player A's first. Only matches on a
+    /// battlefield are scored.
+    RoundScored {
+        round: u32,
+        control: Vec<(ObjectiveId, Option<Player>)>,
+        scores: [u32; 2],
+    },
     /// The match ended.
     MatchEnded { result: MatchResult },
 }
@@ -491,14 +512,18 @@ pub struct Match {
     turn: Player,
     activation: Option<Activation>,
     previous_turn_passed: bool,
+    /// Each player's score, player A's first.
+    scores: [u32; 2],
     result: Option<MatchResult>,
 }
 
 impl Match {
     /// Sets up a match with no battlefield: validates the settings and
     /// units, makes the first-player roll with `dice` and starts round 1 at
-    /// once. There is no deployment, so models have no positions. Kept for
-    /// tests of the turn sequence; real matches use [`Match::from_armies`].
+    /// once. There is no deployment, so models have no positions, and no
+    /// objectives, so rounds are never scored and a match that lasts all
+    /// its rounds ends with no winner. Kept for tests of the turn sequence;
+    /// real matches use [`Match::from_armies`].
     ///
     /// Returns the match, waiting for the first player's order, and the
     /// events so far. Unit ids are positions in `units`.
@@ -575,6 +600,7 @@ impl Match {
             turn: first_player,
             activation: None,
             previous_turn_passed: false,
+            scores: [0, 0],
             result: None,
         };
         if game.battlefield.is_some() {
@@ -675,6 +701,12 @@ impl Match {
     /// How the match ended, or `None` while it is in progress.
     pub fn result(&self) -> Option<MatchResult> {
         self.result
+    }
+
+    /// Each player's score from objectives so far, player A's first. Both
+    /// start at 0, and only change when a round ends.
+    pub fn scores(&self) -> [u32; 2] {
+        self.scores
     }
 
     /// Every unit in the match, in id order.
@@ -1173,10 +1205,62 @@ impl Match {
         }
     }
 
+    /// How many models of player A and of player B count toward
+    /// `objective`: placed, not destroyed, and within the control range.
+    fn models_counting(&self, objective: &Objective) -> [usize; 2] {
+        let mut counts = [0, 0];
+        for unit in self.units.iter().filter(|u| !u.destroyed) {
+            let near = unit
+                .models
+                .iter()
+                .filter(|m| m.health > 0)
+                .filter_map(Model::footprint)
+                .filter(|&f| objective.in_range(f))
+                .count();
+            counts[player_index(unit.owner)] += near;
+        }
+        counts
+    }
+
+    /// Who controls each objective, from where models stand now.
+    fn control(&self) -> Vec<(ObjectiveId, Option<Player>)> {
+        let Some(battlefield) = &self.battlefield else {
+            return Vec::new();
+        };
+        battlefield
+            .objectives()
+            .iter()
+            .enumerate()
+            .map(|(i, objective)| {
+                let [a, b] = self.models_counting(objective);
+                (ObjectiveId(i as u32), controller(a, b))
+            })
+            .collect()
+    }
+
+    /// Scores the round that just ended: 1 point per objective controlled.
+    fn score_round(&mut self, events: &mut Vec<Event>) {
+        if self.battlefield.is_none() {
+            return;
+        }
+        let control = self.control();
+        for player in control.iter().filter_map(|&(_, p)| p) {
+            self.scores[player_index(player)] += 1;
+        }
+        events.push(Event::RoundScored {
+            round: self.round,
+            control,
+            scores: self.scores,
+        });
+    }
+
     fn end_round(&mut self, events: &mut Vec<Event>) {
         events.push(Event::RoundEnded { round: self.round });
+        self.score_round(events);
         if self.round >= self.settings.rounds {
-            self.end_match(MatchResult { winner: None }, events);
+            let [a, b] = self.scores;
+            let winner = controller(a as usize, b as usize);
+            self.end_match(MatchResult { winner }, events);
             return;
         }
         self.round += 1;
@@ -1893,20 +1977,8 @@ mod tests {
         assert_eq!(game.round(), 1);
     }
 
-    // Requirement: Match end without a winner
-
-    #[test]
-    fn both_sides_survive() {
-        let mut game = start(rounds(5), &units(2, 2, 1), A);
-        // Every unit activates every round; nobody is destroyed.
-        while let Some(player) = game.turn() {
-            let unit = game.eligible_units(player)[0];
-            ok(&mut game, step(player, unit.0));
-        }
-        assert_eq!(game.round(), 5);
-        assert_eq!(game.result(), Some(MatchResult { winner: None }));
-        assert!(game.units().iter().all(|u| !u.destroyed()));
-    }
+    // Requirement: Higher score wins at match end is tested in
+    // `objective_tests`, which replaces "Match end without a winner".
 
     // Requirement: A side with no units left loses
 
