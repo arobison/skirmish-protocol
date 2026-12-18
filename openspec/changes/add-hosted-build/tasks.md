@@ -7,7 +7,7 @@
 
 ## 2. Page build id
 
-- [ ] 2.1 Add the `{{BUILD}}` marker to `web/index.html`; verify with "Page of a deployed build", "Page of a local build" and "Page and server agree" (Rust tests read the real `web/index.html`), and that the `web` tests still pass
+- [x] 2.1 Add the `{{BUILD}}` marker to `web/index.html`; verify with "Page of a deployed build", "Page of a local build" and "Page and server agree" (Rust tests read the real `web/index.html`), and that the `web` tests still pass
 
 ## 3. Deploy
 
