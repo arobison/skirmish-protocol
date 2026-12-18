@@ -102,7 +102,42 @@ impl RandomPlayer {
                 orders.push(order);
             }
         }
+        orders.extend(Self::shoot_orders(game, player, orders.len()));
         Some(orders[pick(&mut self.dice, orders.len())].clone())
+    }
+
+    /// Every legal shoot for one unit that could act and carries a ranged
+    /// weapon: the active unit, or else one eligible unit chosen by `turn`,
+    /// so finding them stays cheap. Draws no dice, so matches whose units
+    /// can't shoot play exactly as before.
+    fn shoot_orders(game: &Match, player: Player, turn: usize) -> Vec<Order> {
+        let shooters: Vec<UnitId> = match game.active_unit() {
+            Some(unit) => vec![unit],
+            None => game.eligible_units(player),
+        }
+        .into_iter()
+        .filter(|&u| {
+            game.unit(u).unwrap().models().iter().any(|m| {
+                m.profile()
+                    .weapons()
+                    .iter()
+                    .any(|w| w.kind() == WeaponKind::Ranged && w.range().is_some())
+            })
+        })
+        .collect();
+        if shooters.is_empty() {
+            return Vec::new();
+        }
+        let unit = shooters[turn % shooters.len()];
+        game.units()
+            .iter()
+            .map(|t| Order::Act {
+                player,
+                unit,
+                action: Action::Shoot { target: t.id() },
+            })
+            .filter(|order| game.check(order).is_ok())
+            .collect()
     }
 
     /// A random legal move for `unit`, or `None` if a few tries find none.
@@ -324,6 +359,8 @@ struct Record {
     moves: u32,
     /// How many moves left a model of the moving unit above the ground.
     raised_moves: u32,
+    /// Shoot actions taken.
+    shots: u32,
 }
 
 /// Checks the deployment, turn and scoring rules over a match's events as
@@ -341,6 +378,10 @@ struct Checker {
     previous: Option<Event>,
     actions_this_activation: u8,
     moves: u32,
+    /// Whether the activation in progress has moved, or shot.
+    moved_this_activation: bool,
+    shot_this_activation: bool,
+    shots: u32,
 }
 
 impl Checker {
@@ -356,6 +397,9 @@ impl Checker {
             previous: None,
             actions_this_activation: 0,
             moves: 0,
+            moved_this_activation: false,
+            shot_this_activation: false,
+            shots: 0,
         }
     }
 
@@ -402,6 +446,8 @@ impl Checker {
                         "{context}: destroyed {unit} activated"
                     );
                     self.actions_this_activation = 0;
+                    self.moved_this_activation = false;
+                    self.shot_this_activation = false;
                 }
                 Event::ActionTaken { unit, .. } => {
                     self.actions_this_activation += 1;
@@ -410,7 +456,26 @@ impl Checker {
                         "{context}: {unit} took more than {MAX_ACTIONS} actions"
                     );
                 }
-                Event::UnitMoved { .. } => self.moves += 1,
+                Event::UnitMoved { .. } => {
+                    self.moves += 1;
+                    self.moved_this_activation = true;
+                }
+                Event::UnitShot {
+                    unit, ref volley, ..
+                } => {
+                    self.shots += 1;
+                    assert!(
+                        !self.shot_this_activation,
+                        "{context}: {unit} shot twice in one activation"
+                    );
+                    self.shot_this_activation = true;
+                    assert!(!volley.shooters.is_empty(), "{context}: nothing fired");
+                    let heavy_fired = volley.shooters.iter().any(|s| s.weapon == HEAVY_GUN);
+                    assert!(
+                        !(self.moved_this_activation && heavy_fired),
+                        "{context}: {unit} fired a heavy weapon after moving"
+                    );
+                }
                 Event::UnitDestroyed { unit } => {
                     self.destroyed.insert(unit);
                 }
@@ -679,6 +744,7 @@ fn play_on(
         end: game,
         moves: checker.moves,
         raised_moves,
+        shots: checker.shots,
     }
 }
 
@@ -702,6 +768,17 @@ fn replay(record: &Record) -> (Match, Vec<Event>) {
 /// models on bases of 0.5 to 2 m, 0 to 3 test actions, and a quarter of
 /// them able to destroy.
 fn random_setup(dice: &mut impl Dice) -> (MatchSettings, Vec<UnitSetup>) {
+    random_setup_with(dice, false)
+}
+
+/// The name of the heavy weapon [`random_setup_with`] hands out.
+const HEAVY_GUN: &str = "Cannon";
+
+/// [`random_setup`], and with `shooting` every model also carries a ranged
+/// weapon with range 24 m: a heavy "Cannon" on units whose bases are a
+/// whole number of 0.2 m, a "Rifle" otherwise. Draws the same dice either
+/// way.
+fn random_setup_with(dice: &mut impl Dice, shooting: bool) -> (MatchSettings, Vec<UnitSetup>) {
     let settings = MatchSettings {
         rounds: 1 + pick(dice, 6) as u32,
     };
@@ -712,7 +789,7 @@ fn random_setup(dice: &mut impl Dice) -> (MatchSettings, Vec<UnitSetup>) {
             let can_destroy = pick(dice, 4) == 0;
             let base = Tenths(5 + pick(dice, 16) as i32);
             // Half the units carry a close-combat weapon, so fights happen.
-            let weapons = if pick(dice, 2) == 0 {
+            let mut weapons = if pick(dice, 2) == 0 {
                 vec![
                     WeaponProfile::new("Blade", 2, 3, 4, 0, 1)
                         .unwrap()
@@ -721,6 +798,16 @@ fn random_setup(dice: &mut impl Dice) -> (MatchSettings, Vec<UnitSetup>) {
             } else {
                 vec![]
             };
+            if shooting {
+                let heavy = base.0 % 2 == 0;
+                let name = if heavy { HEAVY_GUN } else { "Rifle" };
+                let gun = WeaponProfile::new(name, 1, 4, 4, 0, 1)
+                    .unwrap()
+                    .with_range(Tenths::meters(24))
+                    .unwrap()
+                    .with_heavy(heavy);
+                weapons.push(gun);
+            }
             let model =
                 ModelProfile::new(4, 4, None, 1, base, Tenths(60), Tenths(20), weapons).unwrap();
             let profile = UnitProfile::new("", vec![model; 1 + pick(dice, 5)]).unwrap();
@@ -842,6 +929,43 @@ fn random_matches_climb_terrain() {
     // Random legal moves climb onto terrain, not only around it.
     assert!(moves > 2_000, "only {moves} moves");
     assert!(raised_moves >= 20, "only {raised_moves} moves climbed");
+}
+
+#[test]
+fn random_matches_shoot() {
+    let mut setup_dice = SeededDice::new(20_261_220);
+    let (mut shots, mut destroyed_by_shooting) = (0, 0);
+    for seed in 1..=300u64 {
+        let (settings, units) = random_setup_with(&mut setup_dice, true);
+        let field = match seed % 3 {
+            0 => field(),
+            1 => terrain_field(),
+            _ => close_field(),
+        };
+        let record = play_on(field, settings, units, seed, seed + 1_000_000);
+        assert!(record.end.result().is_some(), "seed {seed}: no result");
+        let (end, events) = replay(&record);
+        assert_eq!(events, record.events, "seed {seed}: replay differs");
+        assert_eq!(end, record.end, "seed {seed}: replay ends differently");
+        shots += record.shots;
+        destroyed_by_shooting += record
+            .events
+            .windows(2)
+            .filter(|pair| {
+                matches!(
+                    (&pair[0], &pair[1]),
+                    (Event::UnitShot { .. }, Event::UnitDestroyed { .. })
+                )
+            })
+            .count();
+    }
+    // Random legal orders shoot, and shooting destroys units (spec:
+    // shooting).
+    assert!(shots > 800, "only {shots} shoot actions");
+    assert!(
+        destroyed_by_shooting > 40,
+        "only {destroyed_by_shooting} units destroyed by shooting"
+    );
 }
 
 // Requirement: Matches replay from seed and orders

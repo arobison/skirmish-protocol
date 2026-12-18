@@ -1,6 +1,6 @@
 # content
 
-Reads Skirmish Protocol faction files and map files into the rules crate's types (ADR 0014). It implements the parsing half of the OpenSpec changes `add-army-data` (capability `army-data`) `add-battlefield` (map files, capability `battlefield`), `add-objectives` (objectives in map files, capability `objectives`) and `add-line-of-sight` (terrain in map files, capability `line-of-sight`, and each model's Height, capability `army-data`); the profile types, battlefield and match setup live in `crates/rules` (`rules::army`, `rules::battlefield`, `rules::turn::Match::from_armies`).
+Reads Skirmish Protocol faction files and map files into the rules crate's types (ADR 0014). It implements the parsing half of the OpenSpec changes `add-army-data` (capability `army-data`) `add-battlefield` (map files, capability `battlefield`), `add-objectives` (objectives in map files, capability `objectives`) `add-line-of-sight` (terrain in map files, capability `line-of-sight`, and each model's Height, capability `army-data`), `add-close-combat` (each weapon's kind, capability `army-data`) and `add-shooting` (each weapon's range and heavy flag, capability `army-data`); the profile types, battlefield and match setup live in `crates/rules` (`rules::army`, `rules::battlefield`, `rules::turn::Match::from_armies`).
 
 The crate does no file I/O, so it runs on the server and in WebAssembly. The caller reads the file and passes its name and text in. `crates/rules` stays free of dependencies (ADR 0003); this crate depends on `rules` and `toml`.
 
