@@ -241,6 +241,7 @@ name = "Edge"
   armor = 6
   ward = 2
   health = 1
+  base = 1.0
   weapons = ["Sharp", "Blunt"]
 "#;
     let army = load("limits.toml", text);
@@ -418,7 +419,7 @@ fn unit_with_no_models() {
 #[test]
 fn two_problems_in_one_file() {
     let text = format!(
-        "{}\n[[units]]\nname = \"Guards\"\n\n  [[units.models]]\n  resilience = 4\n  armor = 4\n  health = 0\n",
+        "{}\n[[units]]\nname = \"Guards\"\n\n  [[units.models]]\n  resilience = 4\n  armor = 4\n  health = 0\n  base = 1.0\n",
         small_with("accuracy = 4", "accuracy = 7")
     );
     let shown: Vec<String> = rejected(&text).iter().map(ToString::to_string).collect();
@@ -453,7 +454,7 @@ fn malformed_file_with_other_problems_reports_only_the_line() {
 #[test]
 fn one_bad_unit_among_good_ones() {
     let text = format!(
-        "{FACTION_A}\n[[units]]\nname = \"Third\"\n\n  [[units.models]]\n  resilience = 0\n  armor = 4\n  health = 1\n"
+        "{FACTION_A}\n[[units]]\nname = \"Third\"\n\n  [[units.models]]\n  resilience = 0\n  armor = 4\n  health = 1\n  base = 1.0\n"
     );
     let problems = rejected(&text);
     assert_eq!(problems.len(), 1);

@@ -440,7 +440,7 @@ mod tests {
         assert_eq!(sharp.accuracy(), 2);
         assert_eq!(sharp.penetration(), 0);
         assert_eq!(blunt.accuracy(), 6);
-        let model = ModelProfile::new(1, 6, Some(2), 1, vec![sharp, blunt]).unwrap();
+        let model = ModelProfile::new(1, 6, Some(2), 1, Tenths(10), vec![sharp, blunt]).unwrap();
         assert_eq!(model.armor(), 6);
         assert_eq!(model.ward(), Some(2));
         assert_eq!(model.health(), 1);
