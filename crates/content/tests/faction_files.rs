@@ -2,6 +2,7 @@
 
 use content::{Problem, parse_faction};
 use rules::army::Army;
+use rules::battlefield::Tenths;
 use rules::dice::SeededDice;
 use rules::turn::{Match, MatchSettings, Player};
 
@@ -55,6 +56,7 @@ name = "Line Squad"
   resilience = 4
   armor = 4
   health = 1
+  base = 1.0
   weapons = ["Rifle"]
 "#;
 
@@ -284,6 +286,65 @@ fn missing_names_are_rejected() {
     one_problem(
         &small_with("name = \"Line Squad\"\n", ""),
         &["unit 1", "unit's name"],
+    );
+}
+
+// --- Each model has a base size ---
+
+#[test]
+fn trooper_and_vehicle_bases() {
+    let vehicle =
+        "\n  [[units.models]]\n  resilience = 7\n  armor = 3\n  health = 6\n  base = 3.5\n";
+    let army = load("small.toml", &format!("{SMALL}{vehicle}"));
+    let bases: Vec<Tenths> = army.units()[0].models().iter().map(|m| m.base()).collect();
+    assert_eq!(
+        bases,
+        [Tenths(10); 5]
+            .into_iter()
+            .chain([Tenths(35)])
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn whole_and_tenth_meter_bases() {
+    for (text, tenths) in [("1", 10), ("0.1", 1), ("2.3", 23), ("60.7", 607)] {
+        let army = load(
+            "small.toml",
+            &small_with("base = 1.0", &format!("base = {text}")),
+        );
+        assert_eq!(army.units()[0].models()[0].base(), Tenths(tenths), "{text}");
+    }
+}
+
+#[test]
+fn missing_base() {
+    one_problem(
+        &small_with("  base = 1.0\n", ""),
+        &[r#"unit "Line Squad""#, "model entry 1", "base", "missing"],
+    );
+}
+
+#[test]
+fn base_too_small_or_too_precise() {
+    let second =
+        "\n  [[units.models]]\n  resilience = 4\n  armor = 4\n  health = 1\n  base = 1.25\n";
+    let text = format!("{}{second}", small_with("base = 1.0", "base = 0"));
+    let shown: Vec<String> = rejected(&text).iter().map(ToString::to_string).collect();
+    assert_eq!(
+        shown,
+        [
+            r#"test.toml: unit "Line Squad", model entry 1: base 0.0 m is below 0.1 m"#,
+            r#"test.toml: unit "Line Squad", model entry 2: base 1.25 m has more than one decimal place"#,
+        ]
+    );
+}
+
+#[test]
+fn base_that_is_not_a_number() {
+    one_problem(
+        &small_with("base = 1.0", "base = \"large\""),
+        &["model entry 1", "base", "not a length"],
     );
 }
 

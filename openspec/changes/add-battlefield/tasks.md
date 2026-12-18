@@ -7,8 +7,8 @@
 
 ## 2. Data
 
-- [ ] 2.1 Add `base` to `ModelProfile` and faction files, and update both fixtures; verify with tests for "Trooper and vehicle bases", "Missing base" and "Base too small or too precise", and that all existing army-data tests pass
-- [ ] 2.2 Add `content::parse_map` and `test-field.toml`; verify with tests for "Standard test map", "Zone past the edge", "Overlapping zones", "Two decimal places" and "Missing zone and misspelled field"
+- [x] 2.1 Add `base` to `ModelProfile` and faction files, and update both fixtures; verify with tests for "Trooper and vehicle bases", "Missing base" and "Base too small or too precise", and that all existing army-data tests pass
+- [x] 2.2 Add `content::parse_map` and `test-field.toml`; verify with tests for "Standard test map", "Zone past the edge", "Overlapping zones", "Two decimal places" and "Missing zone and misspelled field"
 
 ## 3. Deployment
 
