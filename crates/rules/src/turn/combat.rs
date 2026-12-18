@@ -286,23 +286,33 @@ impl Match {
 /// equally near models share a rank, so attack resolution breaks the tie
 /// by least Health left, then unit order.
 fn nearness_ranks(from: Footprint, targets: &[(ModelIndex, Footprint)]) -> Vec<Reach> {
-    let mut order: Vec<usize> = (0..targets.len()).collect();
-    order.sort_by(|&a, &b| compare_nearness(from, targets[a].1, targets[b].1));
-    let mut rank = vec![0_u64; targets.len()];
-    for k in 1..order.len() {
-        let (prev, here) = (order[k - 1], order[k]);
-        rank[here] = match compare_nearness(from, targets[prev].1, targets[here].1) {
-            Ordering::Equal => rank[prev],
-            _ => rank[prev] + 1,
-        };
-    }
-    (0..targets.len())
-        .map(|target| Reach {
+    let bases: Vec<Footprint> = targets.iter().map(|&(_, f)| f).collect();
+    ranks(from, &bases)
+        .into_iter()
+        .enumerate()
+        .map(|(target, nearness)| Reach {
             target,
             clear_lines: ALL_LINES,
-            nearness: rank[target],
+            nearness,
             in_cover: false,
             high_ground: false,
         })
         .collect()
+}
+
+/// An exact nearness rank for each of `bases` from `from`, by the shared
+/// distance comparison: 0 for the nearest, and equally near bases share a
+/// rank.
+pub(super) fn ranks(from: Footprint, bases: &[Footprint]) -> Vec<u64> {
+    let mut order: Vec<usize> = (0..bases.len()).collect();
+    order.sort_by(|&a, &b| compare_nearness(from, bases[a], bases[b]));
+    let mut rank = vec![0_u64; bases.len()];
+    for k in 1..order.len() {
+        let (prev, here) = (order[k - 1], order[k]);
+        rank[here] = match compare_nearness(from, bases[prev], bases[here]) {
+            Ordering::Equal => rank[prev],
+            _ => rank[prev] + 1,
+        };
+    }
+    rank
 }

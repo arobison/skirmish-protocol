@@ -7,14 +7,13 @@
 //! the weapon's range, measured base edge to base edge with the shared
 //! distance (ADR 0021).
 
-use std::cmp::Ordering;
-
 use crate::army::WeaponKind;
 use crate::attack::{self, Attack, Attacker, Reach, RollEntry, TargetModel, Totals, Weapon};
-use crate::battlefield::{Footprint, compare_nearness};
+use crate::battlefield::Footprint;
 use crate::dice::Dice;
 use crate::sight::{LineResult, SightReport};
 
+use super::combat::ranks;
 use super::{Event, Match, ModelId, ModelIndex, OrderError, UnitId};
 
 /// One weapon that fired in a shoot action: the model that carries it and
@@ -187,7 +186,11 @@ impl Match {
                     report.visible.then_some((k, f, report))
                 })
                 .collect();
-            let ranks = nearness_ranks(from, &seen);
+            // Exact nearness ranks: equally near models share a rank, so
+            // attack resolution breaks the tie by least Health left, then
+            // unit order.
+            let bases: Vec<Footprint> = seen.iter().map(|&(_, f, _)| f).collect();
+            let ranks = ranks(from, &bases);
             for (weapon, range) in weapons {
                 let reach: Vec<Reach> = seen
                     .iter()
@@ -252,21 +255,4 @@ fn clear_lines(report: &SightReport) -> u8 {
         .iter()
         .filter(|l| l.result == LineResult::Clear)
         .count() as u8
-}
-
-/// A nearness rank for each seen model from a shooter at `from`, from the
-/// shared distance comparison: equally near models share a rank, so attack
-/// resolution breaks the tie by least Health left, then unit order.
-fn nearness_ranks(from: Footprint, seen: &[(usize, Footprint, SightReport)]) -> Vec<u64> {
-    let mut order: Vec<usize> = (0..seen.len()).collect();
-    order.sort_by(|&a, &b| compare_nearness(from, seen[a].1, seen[b].1));
-    let mut rank = vec![0_u64; seen.len()];
-    for k in 1..order.len() {
-        let (prev, here) = (order[k - 1], order[k]);
-        rank[here] = match compare_nearness(from, seen[prev].1, seen[here].1) {
-            Ordering::Equal => rank[prev],
-            _ => rank[prev] + 1,
-        };
-    }
-    rank
 }
