@@ -1,0 +1,147 @@
+# The Cinder Host: starter faction (#67), the HORDE side. Placeholder name.
+#
+# Many cheap, lightly armored models with short-ranged guns. It loses a
+# long-range firefight with the Ninth Bastion, so it closes the distance
+# and floods objectives: 6 units (more activations) and 37 models (most
+# models in range controls an objective).
+#
+# First guess for a 40 to 60 minute match; playtests will tune every number.
+#
+# Kind and range: the file format can't hold them yet. Close combat (#13)
+# adds `kind` and shooting (#12) adds `range` and `heavy`. Each weapon's
+# planned values are in the comment beside it; those builds turn the comments
+# into keys.
+
+name = "Cinder Host"
+
+[weapons."Slug Thrower"]         # kind = "ranged", range = 18.0
+attacks = 2
+accuracy = 4
+power = 5
+penetration = 0
+damage = 1
+
+[weapons."Scrap Pistol"]         # kind = "ranged", range = 9.0
+attacks = 2
+accuracy = 4
+power = 4
+penetration = 0
+damage = 1
+
+[weapons."Spike Cannon"]         # kind = "ranged", range = 36.0, heavy = true
+attacks = 2
+accuracy = 4
+power = 8
+penetration = 2
+damage = 2
+
+[weapons."Hook Blade"]           # kind = "close"
+attacks = 2
+accuracy = 4
+power = 4
+penetration = 0
+damage = 1
+
+[weapons.Cleaver]                # kind = "close"
+attacks = 3
+accuracy = 3
+power = 6
+penetration = 1
+damage = 2
+
+[[units]]
+name = "Host Caller"
+
+  [[units.models]]               # the Caller: the army's leader
+  resilience = 4
+  armor = 4
+  ward = 5
+  health = 3
+  base = 1.2
+  move = 6.0
+  height = 2.2
+  weapons = ["Scrap Pistol", "Cleaver"]
+
+  [[units.models]]               # two guards
+  count = 2
+  resilience = 4
+  armor = 5
+  health = 1
+  base = 1.0
+  move = 6.0
+  height = 2.0
+  weapons = ["Slug Thrower", "Hook Blade"]
+
+[[units]]
+name = "Ash Mob (1st)"
+
+  [[units.models]]
+  count = 10
+  resilience = 3
+  armor = 6
+  health = 1
+  base = 1.0
+  move = 6.0
+  height = 1.8
+  weapons = ["Slug Thrower", "Hook Blade"]
+
+[[units]]
+name = "Ash Mob (2nd)"
+
+  [[units.models]]
+  count = 10
+  resilience = 3
+  armor = 6
+  health = 1
+  base = 1.0
+  move = 6.0
+  height = 1.8
+  weapons = ["Slug Thrower", "Hook Blade"]
+
+[[units]]
+name = "Cutter Pack"
+
+  [[units.models]]               # fast; races for objectives and flanks
+  count = 8
+  resilience = 3
+  armor = 6
+  health = 1
+  base = 1.0
+  move = 8.0
+  height = 1.8
+  weapons = ["Scrap Pistol", "Hook Blade"]
+
+[[units]]
+name = "Brute Gang"
+
+  [[units.models]]               # big, tough close fighters
+  count = 3
+  resilience = 5
+  armor = 5
+  health = 3
+  base = 1.6
+  move = 6.0
+  height = 2.8
+  weapons = ["Scrap Pistol", "Cleaver"]
+
+[[units]]
+name = "Spike Crew"
+
+  [[units.models]]               # the gun
+  resilience = 5
+  armor = 5
+  health = 4
+  base = 1.6
+  move = 5.0
+  height = 2.0
+  weapons = ["Spike Cannon"]
+
+  [[units.models]]               # two loaders
+  count = 2
+  resilience = 3
+  armor = 6
+  health = 1
+  base = 1.0
+  move = 5.0
+  height = 1.8
+  weapons = ["Scrap Pistol"]

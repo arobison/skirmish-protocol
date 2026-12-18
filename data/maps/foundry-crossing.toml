@@ -1,0 +1,117 @@
+# Foundry Crossing: the starter map (#67). A first guess sized for a
+# 40 to 60 minute match; playtests will tune it.
+#
+# Coordinates are [x, y] in meters from the corner where player A's side
+# begins. The layout is mirrored through the center point (30, 22), so both
+# players see the same battlefield from their own edge. About a fifth of the
+# board is terrain: open lanes for long shots, clusters of cover, and two
+# tall pieces (the Watch Towers, 5 m) that give high ground.
+#
+# Each deployment zone is 10 m deep, leaving 24 m between them: a 24 m
+# rifle can't reach the far zone without moving first.
+name = "Foundry Crossing"
+width = 60
+depth = 44
+
+[[objectives]]
+name = "West Yard"
+at = [12, 22]
+
+[[objectives]]
+name = "Crossing"
+at = [30, 22]
+
+[[objectives]]
+name = "East Yard"
+at = [48, 22]
+
+[zones.a]
+min = [0, 0]
+max = [60, 10]
+
+[zones.b]
+min = [0, 34]
+max = [60, 44]
+
+# Terrain: eight pieces mostly on player A's half (south), then their mirrors
+# on player B's half (north).
+
+[[terrain]]
+name = "Foundry Ruin (south)"
+corners = [[5, 12], [17, 12], [17, 20], [5, 20]]
+height = 4
+
+[[terrain]]
+name = "Slag Heap (south)"
+corners = [[19, 10], [24, 8.5], [28, 11], [27, 16], [20, 16]]
+height = 2
+
+[[terrain]]
+name = "Pipe Wall (south)"
+corners = [[23, 18.5], [31, 18.5], [31, 19.5], [23, 19.5]]
+height = 2.5
+
+[[terrain]]
+name = "Watch Tower (south)"
+corners = [[41, 15], [44, 15], [44, 18], [41, 18]]
+height = 5
+
+[[terrain]]
+name = "Collapsed Hall (south)"
+corners = [[46, 10], [56, 10], [56, 17], [46, 17]]
+height = 3
+
+[[terrain]]
+name = "Container Stack (south)"
+corners = [[32, 11], [38, 11], [38, 14], [32, 14]]
+height = 3
+
+[[terrain]]
+name = "Fallen Spire (south)"
+corners = [[36, 20], [40, 18.5], [41.5, 20.5], [37.5, 22]]
+height = 2.5
+
+[[terrain]]
+name = "Gantry (south)"
+corners = [[1, 16], [3, 16], [3, 23], [1, 23]]
+height = 3
+
+[[terrain]]
+name = "Foundry Ruin (north)"
+corners = [[55, 32], [43, 32], [43, 24], [55, 24]]
+height = 4
+
+[[terrain]]
+name = "Slag Heap (north)"
+corners = [[41, 34], [36, 35.5], [32, 33], [33, 28], [40, 28]]
+height = 2
+
+[[terrain]]
+name = "Pipe Wall (north)"
+corners = [[37, 25.5], [29, 25.5], [29, 24.5], [37, 24.5]]
+height = 2.5
+
+[[terrain]]
+name = "Watch Tower (north)"
+corners = [[19, 29], [16, 29], [16, 26], [19, 26]]
+height = 5
+
+[[terrain]]
+name = "Collapsed Hall (north)"
+corners = [[14, 34], [4, 34], [4, 27], [14, 27]]
+height = 3
+
+[[terrain]]
+name = "Container Stack (north)"
+corners = [[28, 33], [22, 33], [22, 30], [28, 30]]
+height = 3
+
+[[terrain]]
+name = "Fallen Spire (north)"
+corners = [[24, 24], [20, 25.5], [18.5, 23.5], [22.5, 22]]
+height = 2.5
+
+[[terrain]]
+name = "Gantry (north)"
+corners = [[59, 28], [57, 28], [57, 21], [59, 21]]
+height = 3
