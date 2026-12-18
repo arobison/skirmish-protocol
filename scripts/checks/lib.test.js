@@ -259,3 +259,47 @@ Rolls SHALL go in order, unlike the Toughness rule.
   const heading = lib.reviewChange({ name: 'c', proposal: '## Pillar\n\n2 (position shifts the odds)\n', tasks: '', deltas: {} }, {}, {});
   assert.deepEqual(heading.problems, []);
 });
+
+test('isAddOnlyEdit accepts a new required field added to test setup (ADR 0019)', () => {
+  // A new argument, as when Move joined ModelProfile::new.
+  assert.ok(lib.isAddOnlyEdit(
+    'fn t() { let m = ModelProfile::new(4, 4, None, 1, Tenths(10), vec![]).unwrap(); assert_eq!(m.armor(), 4); }',
+    'fn t() {\n    let m = ModelProfile::new(4, 4, None, 1, Tenths(10), Tenths(60), vec![])\n        .unwrap();\n    assert_eq!(m.armor(), 4);\n}',
+  ));
+  // A new TOML field inside a string, raw or plain.
+  assert.ok(lib.isAddOnlyEdit(
+    'fn t() { let v = "\\n  health = 6\\n  base = 3.5\\n"; let r = r#"\nbase = 1.0\n"#; assert!(ok(v, r)); }',
+    'fn t() { let v = "\\n  health = 6\\n  base = 3.5\\n  move = 6.0\\n"; let r = r#"\nbase = 1.0\nmove = 6.0\n"#; assert!(ok(v, r)); }',
+  ));
+});
+
+test('isAddOnlyEdit rejects edits that can change what a test checks', () => {
+  const before = 'fn t() { let shown = load("a = 1"); assert_eq!(shown, ["bad"]); }';
+  const rejects = {
+    'a removal': 'fn t() { let shown = load(""); assert_eq!(shown, ["bad"]); }',
+    'a replaced value': 'fn t() { let shown = load("a = 2"); assert_eq!(shown, ["bad"]); }',
+    'text inside an assertion': 'fn t() { let shown = load("a = 1"); assert_eq!(shown, ["bad", "worse"]); }',
+    'an early return': 'fn t() { return; let shown = load("a = 1"); assert_eq!(shown, ["bad"]); }',
+    'a commented-out line': 'fn t() { let shown = load("a = 1"); // assert_eq!(shown, ["bad"]);\n }',
+    'a shadowing let': 'fn t() { let shown = load("a = 1"); let shown = ["bad"]; assert_eq!(shown, ["bad"]); }',
+    'a negation': 'fn t() { let shown = !load("a = 1"); assert_eq!(shown, ["bad"]); }',
+    'a new assertion': 'fn t() { let shown = load("a = 1"); assert_eq!(shown, ["bad"]); assert!(true); }',
+    'no change': before,
+  };
+  for (const [what, after] of Object.entries(rejects)) assert.equal(lib.isAddOnlyEdit(before, after), false, what);
+});
+
+test('protectedTestEdits splits add-only setup edits from other changes', () => {
+  const mk = (body) => lib.indexTests({ f: `#[test]\nfn save_fails() {${body}}\n` });
+  const prot = new Set(['save_fails']);
+  assert.deepEqual(lib.protectedTestEdits(mk('let m = make(4); assert!(m.ok());'), mk('let m = make(4, 6); assert!(m.ok());'), prot), { changed: [], addOnly: ['save_fails'] });
+  assert.deepEqual(lib.protectedTestEdits(mk('let m = make(4); assert!(m.ok());'), mk('let m = make(5); assert!(m.ok());'), prot), { changed: ['save_fails'], addOnly: [] });
+  assert.deepEqual(lib.protectedTestEdits(mk('assert!(x);'), mk(' assert!(x); '), prot), { changed: [], addOnly: [] });
+  assert.deepEqual(lib.changedProtectedTests(mk('let m = make(4); assert!(m.ok());'), mk('let m = make(4, 6); assert!(m.ok());'), prot), []);
+});
+
+test('protectedTestEdits treats whitespace in strings as part of the test', () => {
+  const mk = (body) => lib.indexTests({ f: `#[test]\nfn save_fails() {${body}}\n` });
+  const prot = new Set(['save_fails']);
+  assert.deepEqual(lib.protectedTestEdits(mk('assert_eq!(m, "0.0 m");'), mk('assert_eq!(m, "0.0m");'), prot).changed, ['save_fails']);
+});

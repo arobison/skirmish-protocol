@@ -177,6 +177,14 @@ function scenarios(args) {
   );
 }
 
+// Add-only setup edits to approved scenario tests pass, but a reviewer
+// should check the added values (ADR 0019).
+function addOnlyWarnings(where, slugs) {
+  return slugs.map(
+    (s) => `${where} adds setup to the test for approved scenario "${s}" without changing its assertions (ADR 0019). Check that the added values don't change what the test proves.`,
+  );
+}
+
 // A change can't edit what judges it (ADR 0013). Applies to code PRs.
 function judge() {
   const ctx = prContext();
@@ -197,15 +205,17 @@ function judge() {
   const prot = lib.protectedScenarios(livingSpecs(ctx.base), changeDeltas(ctx.base, changeNames(ctx.base)));
   const commits = git('rev-list', '--no-merges', '--reverse', `${ctx.base}..HEAD`).split('\n').filter(Boolean);
   const problems = [];
+  const warnings = [];
   for (const sha of commits) {
     const message = git('log', '-1', '--format=%B', sha);
     const files = lib.parseNameStatus(git('diff-tree', '--no-commit-id', '-r', '-M', '--name-status', sha));
     const touchesRust = files.some((f) => /\.rs$/.test(f.path) || (f.oldPath && /\.rs$/.test(f.oldPath)));
-    const changed = touchesRust ? lib.changedProtectedTests(testIndex(`${sha}^`), testIndex(sha), prot) : [];
-    problems.push(...lib.judgeCommit({ sha, message, files }, changed));
+    const edits = touchesRust ? lib.protectedTestEdits(testIndex(`${sha}^`), testIndex(sha), prot) : { changed: [], addOnly: [] };
+    problems.push(...lib.judgeCommit({ sha, message, files }, edits.changed));
+    if (!lib.isSpecCommit(message)) warnings.push(...addOnlyWarnings(sha.slice(0, 7), edits.addOnly));
   }
   console.log(`Code PR for ${cls.codeChanges.join(', ')}; ${commits.length} commits; ${prot.size} protected scenario tests.`);
-  finish('A change does not edit its judges', problems);
+  finish('A change does not edit its judges', problems, warnings);
 }
 
 // Risk tiers (ADR 0013).
@@ -241,7 +251,9 @@ async function tier() {
   let changedTests = [];
   if (t === 0) {
     const prot = lib.protectedScenarios(livingSpecs(ctx.base), changeDeltas(ctx.base, changeNames(ctx.base)));
-    changedTests = lib.changedProtectedTests(testIndex(ctx.base), testIndex('HEAD'), prot);
+    const edits = lib.protectedTestEdits(testIndex(ctx.base), testIndex('HEAD'), prot);
+    changedTests = edits.changed;
+    warnings.push(...addOnlyWarnings('This PR', edits.addOnly));
   }
   console.log(`Tier ${t}; PR kind: ${cls.kind}.`);
   summary(`Tier ${t}, ${cls.kind} PR${cls.specChanges.length ? ` proposing ${cls.specChanges.join(', ')}` : ''}${cls.codeChanges.length ? ` building ${cls.codeChanges.join(', ')}` : ''}.`);

@@ -37,3 +37,4 @@ If an ADR's rule can be checked by a machine, add a fitness check to CI and name
 | [0013](0013-review-guardrails-in-ci.md) | Enforce review guardrails in CI: tiers, spec size, scenario tests, judges, pre-review, stale alarm, metrics | Accepted | `process-checks.yml`, `judge-check.yml`, `process-report.yml` |
 | [0015](0015-auto-merge-clean-code-prs.md) | Auto-merge clean code PRs through an OpenSpec lifecycle action | Accepted | `openspec/config.yaml`, auto-build tool lists, required checks on `main` |
 | [0018](0018-weapon-kinds-and-reach.md) | Weapons are close-combat or ranged; reach is one 1 m distance | Proposed | Scenario tests in `add-close-combat` |
+| [0019](0019-add-only-test-setup-edits.md) | Add-only setup edits to approved scenario tests pass the judge (amends 0013) | Accepted | `scripts/checks/lib.js`, `judge-check.yml` |
