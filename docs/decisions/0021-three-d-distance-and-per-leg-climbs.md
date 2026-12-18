@@ -1,6 +1,6 @@
 # 0021. Measure distances between bases in 3D, and count one climb per path leg
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-18
 - Decided by: Austin (climbing costs height, whole base on one level, ground-only deployment and 3D distances chosen in explore on 2026-12-18; merging the `add-terrain-movement` spec PR accepts it, per ADR 0008)
 - Amends: [0016](0016-positions-and-distances.md) (distance between models)

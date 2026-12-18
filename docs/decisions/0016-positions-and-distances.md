@@ -1,6 +1,6 @@
 # 0016. Measure positions and distances in tenths of a meter, edge to edge, with exact integer checks
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-18
 - Decided by: Austin (free movement and meters chosen in explore on 2026-12-17 PT; merging the `add-battlefield` spec PR accepts it, per ADR 0008)
 - Amended by: 0017 (path length), 0021 (3D distance between models)

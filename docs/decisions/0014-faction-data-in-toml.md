@@ -1,6 +1,6 @@
 # 0014. Write faction data in TOML and parse it outside the rules crate
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-17
 - Decided by: Austin (format chosen in explore on 2026-12-17; merging the `add-army-data` spec PR accepts it, per ADR 0008)
 - Source: `add-army-data` design.md
