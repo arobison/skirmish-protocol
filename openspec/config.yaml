@@ -7,7 +7,7 @@ context: |
   Warhammer 40,000 or any other existing game; all IP must be original.
   Stack: Rust. Rules live in a pure, integer-only crate that runs natively on the
   authoritative online-multiplayer server and as WebAssembly in the browser.
-  Rendering is WebGPU; the renderer and UI stack are decided by the first rendering change.
+  The browser client is TypeScript with three.js on WebGPU and an HTML HUD (ADR 0021), in web/ (ADR 0024).
 
   Specs cover game rules (behavior). Unit stat lines, factions and other
   content are data, not requirements: a balance tweak must not need a spec change.
