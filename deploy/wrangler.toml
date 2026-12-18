@@ -1,0 +1,20 @@
+# The one Cloudflare Worker that serves the page and the match server
+# (ADR 0024, add-hosted-build). Build with scripts/deploy/build.sh, then
+# deploy with scripts/deploy/deploy.sh. Workers Free plan only: nothing here
+# may need a paid plan.
+
+name = "skirmish-protocol"
+# Built by worker-build from crates/server.
+main = "../crates/server/build/index.js"
+compatibility_date = "2026-12-01"
+# The default <name>.<account>.workers.dev URL; no custom domain or routes.
+workers_dev = true
+preview_urls = false
+
+[assets]
+# The browser client, built by `npm run build` in web/ (ADR 0025).
+directory = "../web/dist"
+binding = "ASSETS"
+# The Worker stamps the build into the page and answers /api/*. Every
+# other path is a static asset, served without running the Worker.
+run_worker_first = ["/", "/index.html", "/api/*"]

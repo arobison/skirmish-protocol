@@ -1,1 +1,4 @@
 /target
+# Built by scripts/deploy/build.sh and wrangler (add-hosted-build).
+/crates/server/build/
+/deploy/.wrangler/
