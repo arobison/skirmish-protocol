@@ -14,7 +14,7 @@
 
 ## 3. Docs
 
-- [ ] 3.1 Update the rules README for the new attack input; verify `cargo test --workspace`, clippy, the wasm build of `rules`, and `scripts/fitness/rules-crate-purity.sh` pass
+- [x] 3.1 Update the rules README for the new attack input; verify `cargo test --workspace`, clippy, the wasm build of `rules`, and `scripts/fitness/rules-crate-purity.sh` pass
 
 ## Workflow follow-up
 
