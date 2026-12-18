@@ -8,11 +8,11 @@
 
 ## 2. Page and scene
 
-- [ ] 2.1 Scaffold `web/` (Vite, TypeScript, three.js WebGPU, Vitest) with `build:wasm`, `dev`, `test` and `build` scripts; verify `npm run build`
-- [ ] 2.2 Add the WebGPU check and message; verify with "Browser without WebGPU" and "WebGPU with no usable adapter"
-- [ ] 2.3 Draw the table, terrain and objectives; verify with "Table for a 60 by 44 map", "Ruin drawn as a block", "Triangle drawn as a block", "Map with no terrain drawn" and "Center objective ring"
-- [ ] 2.4 Draw models by owner and skip destroyed ones; verify with "Model on the ground", "Model on a terrain piece", "Two armies", "Unit with losses" and "Whole unit destroyed"
-- [ ] 2.5 Show load problems in place of the battlefield; verify the page lists the bridge's problems
+- [x] 2.1 Scaffold `web/` (Vite, TypeScript, three.js WebGPU, Vitest) with `build:wasm`, `dev`, `test` and `build` scripts; verify `npm run build`
+- [x] 2.2 Add the WebGPU check and message; verify with "Browser without WebGPU" and "WebGPU with no usable adapter"
+- [x] 2.3 Draw the table, terrain and objectives; verify with "Table for a 60 by 44 map", "Ruin drawn as a block", "Triangle drawn as a block", "Map with no terrain drawn" and "Center objective ring"
+- [x] 2.4 Draw models by owner and skip destroyed ones; verify with "Model on the ground", "Model on a terrain piece", "Two armies", "Unit with losses" and "Whole unit destroyed"
+- [x] 2.5 Show load problems in place of the battlefield; verify the page lists the bridge's problems
 
 ## 3. Camera
 

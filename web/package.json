@@ -1,0 +1,25 @@
+{
+  "name": "skirmish-protocol-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "The Skirmish Protocol browser client (ADR 0021, ADR 0025).",
+  "scripts": {
+    "build:wasm": "cargo build -p web-bridge --target wasm32-unknown-unknown --release && wasm-bindgen --target web --out-dir src/wasm ../target/wasm32-unknown-unknown/release/web_bridge.wasm",
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "happy-dom": "^21.0.4",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}
