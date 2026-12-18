@@ -548,6 +548,85 @@ mod tests {
     }
 
     #[test]
+    fn path_legs_round_up_one_at_a_time() {
+        let at = |x, y| Position::new(x, y);
+        // 3-4-5 legs are exact; a 1 m by 1 m diagonal (1.414... m) counts
+        // as 1.5 m.
+        assert_eq!(path_length(at(100, 100), &[at(130, 140), at(140, 140)]), 60);
+        assert_eq!(path_length(at(100, 100), &[at(110, 110)]), 15);
+        // Two diagonals round up twice: 1.5 + 1.5, not 2.9 rounded once.
+        assert_eq!(path_length(at(0, 0), &[at(10, 10), at(20, 20)]), 30);
+        assert_eq!(path_length(at(50, 50), &[]), 0);
+    }
+
+    #[test]
+    fn crossing_and_touching_on_a_leg() {
+        let enemy = trooper(120, 100);
+        let one = Tenths::meters(1);
+        let crosses = |from: (i32, i32), to: (i32, i32), other| {
+            leg_crosses(
+                one,
+                Position::new(from.0, from.1),
+                Position::new(to.0, to.1),
+                other,
+            )
+        };
+        assert!(crosses((100, 100), (160, 100), enemy));
+        // Passing 1 m from its center: the bases touch, which is allowed.
+        assert!(!crosses((100, 110), (160, 110), enemy));
+        assert!(crosses((100, 109), (160, 109), enemy));
+        // Stopping short, so the nearest point is the end of the leg.
+        assert!(!crosses((100, 100), (110, 100), enemy));
+        assert!(crosses((100, 100), (111, 100), enemy));
+        // A leg of no length is a base standing still.
+        assert!(!crosses((100, 100), (100, 100), enemy));
+    }
+
+    // The `i128` worst case from the design: the largest positions and
+    // bases the types allow, where squared terms pass `i128` and the
+    // comparison has to widen.
+    #[test]
+    fn crossing_math_has_no_overflow_at_the_extremes() {
+        let (min, max) = (i32::MIN, i32::MAX);
+        let long = (Position::new(min, 0), Position::new(max, 0));
+        let huge = |y| Footprint::new(Position::new(0, y), Tenths(max - 1));
+        // Reach is 1 + (max - 1) diameters = 2,147,483,656 half-tenths, so
+        // a center 1,073,741,828 tenths off the leg touches it exactly.
+        let base = Tenths(10);
+        assert!(!leg_crosses(base, long.0, long.1, huge(1_073_741_828)));
+        assert!(leg_crosses(base, long.0, long.1, huge(1_073_741_827)));
+        assert!(!leg_crosses(base, long.0, long.1, huge(min)));
+        let corner_to_corner = (Position::new(min, min), Position::new(max, max));
+        let far = Footprint::new(Position::new(max, min), Tenths(1));
+        assert!(!leg_crosses(
+            Tenths(1),
+            corner_to_corner.0,
+            corner_to_corner.1,
+            far
+        ));
+        assert!(leg_crosses(
+            Tenths(max),
+            corner_to_corner.0,
+            corner_to_corner.1,
+            trooper(0, 0)
+        ));
+        // The longest single leg: its length is the exact square root,
+        // rounded up.
+        let length = path_length(corner_to_corner.0, &[corner_to_corner.1]);
+        let side = i128::from(max) - i128::from(min);
+        let squared = 2 * side * side;
+        assert!((length - 1) * (length - 1) < squared && squared <= length * length);
+    }
+
+    #[test]
+    fn wide_products_compare_in_order() {
+        assert_eq!(wide_mul(u128::MAX, u128::MAX), (u128::MAX - 1, 1));
+        assert_eq!(wide_mul(1 << 64, 1 << 64), (1, 0));
+        assert_eq!(wide_mul(3, 5), (0, 15));
+        assert!(wide_mul(u128::MAX, 2) > wide_mul(u128::MAX, 1));
+    }
+
+    #[test]
     fn lengths_display_in_meters() {
         assert_eq!(Tenths(600).to_string(), "60.0 m");
         assert_eq!(Tenths(5).to_string(), "0.5 m");

@@ -14,7 +14,7 @@
 
 ## 3. Property test and docs
 
-- [ ] 3.1 Extend the random-order property test to take random legal moves; verify every match ends and replays exactly, and add the `i128` worst-case test
+- [x] 3.1 Extend the random-order property test to take random legal moves; verify every match ends and replays exactly, and add the `i128` worst-case test
 - [ ] 3.2 Document the move action and the `move` key in the rules and content READMEs; verify `cargo test --workspace`, clippy, the wasm builds of `rules` and `content`, and `scripts/fitness/rules-crate-purity.sh` pass
 
 ## Workflow follow-up
