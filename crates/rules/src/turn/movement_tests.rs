@@ -14,7 +14,17 @@ const B: Player = Player::B;
 
 /// A model with a 1 m base and this Move, in tenths.
 fn model_with_move(move_tenths: i32) -> ModelProfile {
-    ModelProfile::new(4, 4, None, 1, Tenths(10), Tenths(move_tenths), vec![]).unwrap()
+    ModelProfile::new(
+        4,
+        4,
+        None,
+        1,
+        Tenths(10),
+        Tenths(move_tenths),
+        Tenths(20),
+        vec![],
+    )
+    .unwrap()
 }
 
 /// One unit to stand on the battlefield: its owner, its models' Move in

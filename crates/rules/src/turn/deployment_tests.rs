@@ -24,7 +24,8 @@ fn test_field() -> Battlefield {
 
 /// An army of units with these model counts; every model has a 1 m base.
 fn army(sizes: &[usize]) -> Army {
-    let trooper = ModelProfile::new(4, 4, None, 1, Tenths(10), Tenths(60), vec![]).unwrap();
+    let trooper =
+        ModelProfile::new(4, 4, None, 1, Tenths(10), Tenths(60), Tenths(20), vec![]).unwrap();
     let units = sizes
         .iter()
         .enumerate()
@@ -421,6 +422,17 @@ fn placed_between_whole_meters() {
     ok(&mut game, place(A, 0, &[(123, 47)]));
     let position = game.unit(UnitId(0)).unwrap().models()[0].position();
     assert_eq!(position, Some(Position::new(123, 47)));
+}
+
+// Requirement from `line-of-sight`: Models stand at an elevation
+
+#[test]
+fn deployed_on_the_ground() {
+    let mut game = deploying(&[1], &[1], A);
+    ok(&mut game, place(A, 0, &[(120, 40)]));
+    let model = &game.unit(UnitId(0)).unwrap().models()[0];
+    assert_eq!(model.position(), Some(Position::new(120, 40)));
+    assert_eq!(model.elevation(), Tenths(0));
 }
 
 /// A match where player A has placed one 1 m base at (10, 5), and it is

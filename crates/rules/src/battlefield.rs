@@ -46,6 +46,9 @@ pub const MIN_BASE: Tenths = Tenths(1);
 /// The smallest Move a model can have: 0.1 m.
 pub const MIN_MOVE: Tenths = Tenths(1);
 
+/// The smallest Height a model can have: 0.1 m.
+pub const MIN_HEIGHT: Tenths = Tenths(1);
+
 /// A point on the battlefield, in tenths of a meter from the corner where
 /// player A's side begins: `x` across, `y` up the battlefield.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
@@ -191,7 +194,7 @@ pub fn leg_crosses(base: Tenths, from: Position, to: Position, other: Footprint)
 
 /// The full 256-bit product of two `u128`s, as (high, low) halves, which
 /// compare in the right order as a tuple.
-fn wide_mul(a: u128, b: u128) -> (u128, u128) {
+pub(crate) fn wide_mul(a: u128, b: u128) -> (u128, u128) {
     const LOW: u128 = u64::MAX as u128;
     let (a_hi, a_lo) = (a >> 64, a & LOW);
     let (b_hi, b_lo) = (b >> 64, b & LOW);
@@ -304,6 +307,139 @@ impl Objective {
     }
 }
 
+/// The lowest a terrain piece can be: 0.1 m.
+pub const MIN_TERRAIN_HEIGHT: Tenths = Tenths(1);
+
+/// Identifies a terrain piece: its place in the battlefield's list of
+/// terrain pieces, counting from 0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct TerrainId(pub u32);
+
+impl fmt::Display for TerrainId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "terrain piece {}", self.0)
+    }
+}
+
+/// A solid on the battlefield: a convex outline on the ground, raised
+/// straight up to its height (spec: `line-of-sight`).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct TerrainPiece {
+    name: String,
+    corners: Vec<Position>,
+    height: Tenths,
+}
+
+/// Why a terrain piece could not be built.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum InvalidTerrain {
+    /// The outline has fewer than 3 corners.
+    TooFewCorners(usize),
+    /// The outline is not convex, or a corner is not a real turn.
+    NotConvex,
+    /// The height is below [`MIN_TERRAIN_HEIGHT`].
+    TooLow(Tenths),
+}
+
+impl fmt::Display for InvalidTerrain {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::TooFewCorners(n) => {
+                write!(f, "the outline has {n} corners; it needs at least 3")
+            }
+            Self::NotConvex => write!(
+                f,
+                "the outline is not convex: every corner must turn the same way and \
+                 the outline must go around once; build other shapes from several pieces"
+            ),
+            Self::TooLow(h) => write!(f, "height {h} is below {MIN_TERRAIN_HEIGHT}"),
+        }
+    }
+}
+
+impl std::error::Error for InvalidTerrain {}
+
+impl TerrainPiece {
+    /// A terrain piece, if its outline has at least 3 corners, is convex
+    /// with every corner a real turn, and it is at least
+    /// [`MIN_TERRAIN_HEIGHT`] tall. Corners may run either way round; they
+    /// are kept counterclockwise.
+    pub fn new(
+        name: impl Into<String>,
+        corners: Vec<Position>,
+        height: Tenths,
+    ) -> Result<Self, InvalidTerrain> {
+        if corners.len() < 3 {
+            return Err(InvalidTerrain::TooFewCorners(corners.len()));
+        }
+        let mut corners = corners;
+        match convex_turn(&corners) {
+            Some(turn) if turn < 0 => corners.reverse(),
+            Some(_) => {}
+            None => return Err(InvalidTerrain::NotConvex),
+        }
+        if height < MIN_TERRAIN_HEIGHT {
+            return Err(InvalidTerrain::TooLow(height));
+        }
+        Ok(Self {
+            name: name.into(),
+            corners,
+            height,
+        })
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The outline's corners, counterclockwise.
+    pub fn corners(&self) -> &[Position] {
+        &self.corners
+    }
+
+    /// How tall the piece stands above the ground.
+    pub fn height(&self) -> Tenths {
+        self.height
+    }
+}
+
+/// The sign of every turn of a closed outline (1 counterclockwise, -1
+/// clockwise), if every corner turns the same way and the outline goes
+/// around exactly once, so it is convex; `None` otherwise.
+fn convex_turn(corners: &[Position]) -> Option<i128> {
+    let n = corners.len();
+    // In i128, so the cross products of any two edges fit.
+    let edge = |i: usize| {
+        let (a, b) = (corners[i], corners[(i + 1) % n]);
+        (
+            i128::from(b.x.0) - i128::from(a.x.0),
+            i128::from(b.y.0) - i128::from(a.y.0),
+        )
+    };
+    let mut sign = 0;
+    for i in 0..n {
+        let ((ax, ay), (bx, by)) = (edge(i), edge((i + 1) % n));
+        let turn = (ax * by - ay * bx).signum();
+        if turn == 0 || (sign != 0 && turn != sign) {
+            return None;
+        }
+        sign = turn;
+    }
+    // Turning the same way at every corner still allows a star that winds
+    // around twice; going around once, the edges change direction across
+    // the battlefield exactly twice and up it exactly twice.
+    let changes = |part: fn((i128, i128)) -> i128| {
+        let signs: Vec<i128> = (0..n)
+            .map(|i| part(edge(i)).signum())
+            .filter(|&s| s != 0)
+            .collect();
+        (0..signs.len())
+            .filter(|&i| signs[i] != signs[(i + 1) % signs.len()])
+            .count()
+    };
+    (changes(|e| e.0) == 2 && changes(|e| e.1) == 2).then_some(sign)
+}
+
 /// Who controls an objective, from how many models of player A and of
 /// player B count toward it: the player with more, or nobody if the
 /// counts are equal.
@@ -334,6 +470,8 @@ pub enum InvalidBattlefield {
     ObjectiveOffBattlefield(ObjectiveId),
     /// This objective has the same name as an earlier one.
     DuplicateObjectiveName(ObjectiveId),
+    /// A corner of this terrain piece lies outside the battlefield.
+    TerrainOffBattlefield(TerrainId),
 }
 
 impl fmt::Display for InvalidBattlefield {
@@ -353,6 +491,9 @@ impl fmt::Display for InvalidBattlefield {
             Self::DuplicateObjectiveName(id) => {
                 write!(f, "{id} has the same name as an earlier objective")
             }
+            Self::TerrainOffBattlefield(id) => {
+                write!(f, "a corner of {id} lies outside the battlefield")
+            }
         }
     }
 }
@@ -360,7 +501,8 @@ impl fmt::Display for InvalidBattlefield {
 impl std::error::Error for InvalidBattlefield {}
 
 /// The battlefield a match is played on: its name, size, one deployment
-/// zone per player and its objectives. The lower-left corner is (0, 0).
+/// zone per player, its objectives and its terrain pieces. The lower-left
+/// corner is (0, 0).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Battlefield {
     name: String,
@@ -368,6 +510,7 @@ pub struct Battlefield {
     depth: Tenths,
     zones: [Zone; 2],
     objectives: Vec<Objective>,
+    terrain: Vec<TerrainPiece>,
 }
 
 impl Battlefield {
@@ -408,7 +551,34 @@ impl Battlefield {
             depth,
             zones: [zone_a, zone_b],
             objectives: Vec::new(),
+            terrain: Vec::new(),
         })
+    }
+
+    /// This battlefield with `terrain`, if every corner of every piece lies
+    /// on the battlefield (its edges included). Pieces may overlap each
+    /// other and the deployment zones, and the list may be empty.
+    pub fn with_terrain(mut self, terrain: Vec<TerrainPiece>) -> Result<Self, InvalidBattlefield> {
+        for (i, piece) in terrain.iter().enumerate() {
+            if piece.corners.iter().any(|&c| !self.has_point(c)) {
+                return Err(InvalidBattlefield::TerrainOffBattlefield(TerrainId(
+                    i as u32,
+                )));
+            }
+        }
+        self.terrain = terrain;
+        Ok(self)
+    }
+
+    /// The terrain pieces, in the order the map lists them; a
+    /// [`TerrainId`] is a place in this list.
+    pub fn terrain(&self) -> &[TerrainPiece] {
+        &self.terrain
+    }
+
+    /// Whether a point lies on the battlefield, its edges included.
+    fn has_point(&self, at: Position) -> bool {
+        at.x.0 >= 0 && at.y.0 >= 0 && at.x <= self.width && at.y <= self.depth
     }
 
     /// This battlefield with `objectives`, if there is at least one, each
@@ -424,8 +594,7 @@ impl Battlefield {
         }
         for (i, objective) in objectives.iter().enumerate() {
             let id = ObjectiveId(i as u32);
-            let at = objective.at;
-            if at.x.0 < 0 || at.y.0 < 0 || at.x > self.width || at.y > self.depth {
+            if !self.has_point(objective.at) {
                 return Err(InvalidBattlefield::ObjectiveOffBattlefield(id));
             }
             if objectives[..i].iter().any(|o| o.name == objective.name) {
@@ -815,6 +984,78 @@ mod tests {
         assert_eq!(wide_mul(1 << 64, 1 << 64), (1, 0));
         assert_eq!(wide_mul(3, 5), (0, 15));
         assert!(wide_mul(u128::MAX, 2) > wide_mul(u128::MAX, 1));
+    }
+
+    // Requirement: Terrain pieces in a map file are checked (the map file
+    // side is tested in `crates/content/tests/map_files.rs`).
+
+    fn outline(points: &[(i32, i32)]) -> Vec<Position> {
+        points.iter().map(|&(x, y)| Position::new(x, y)).collect()
+    }
+
+    #[test]
+    fn terrain_outlines_must_be_convex() {
+        let square = outline(&[(0, 0), (10, 0), (10, 10), (0, 10)]);
+        let piece = TerrainPiece::new("Box", square.clone(), Tenths(1)).unwrap();
+        assert_eq!(piece.corners(), square);
+        let mut clockwise = square.clone();
+        clockwise.reverse();
+        let piece = TerrainPiece::new("Box", clockwise, Tenths(1)).unwrap();
+        assert_eq!(piece.corners(), square);
+        let not = |points: &[(i32, i32)]| TerrainPiece::new("X", outline(points), Tenths(10));
+        let l_shape = [(0, 0), (40, 0), (40, 10), (10, 10), (10, 40), (0, 40)];
+        assert_eq!(not(&l_shape), Err(InvalidTerrain::NotConvex));
+        // Every turn is a left turn, but the star winds around twice.
+        let star = [(0, 100), (60, -80), (-90, 30), (90, 30), (-60, -80)];
+        assert_eq!(not(&star), Err(InvalidTerrain::NotConvex));
+        let straight_corner = [(0, 0), (10, 0), (20, 0), (20, 10)];
+        assert_eq!(not(&straight_corner), Err(InvalidTerrain::NotConvex));
+        let repeated = [(0, 0), (10, 0), (10, 0), (10, 10)];
+        assert_eq!(not(&repeated), Err(InvalidTerrain::NotConvex));
+        assert_eq!(
+            not(&[(0, 0), (10, 0)]),
+            Err(InvalidTerrain::TooFewCorners(2))
+        );
+        assert_eq!(
+            TerrainPiece::new("Flat", square, Tenths(0)),
+            Err(InvalidTerrain::TooLow(Tenths(0)))
+        );
+    }
+
+    #[test]
+    fn convexity_has_no_overflow_at_the_extremes() {
+        let (min, max) = (i32::MIN, i32::MAX);
+        let square = outline(&[(min, min), (max, min), (max, max), (min, max)]);
+        assert!(TerrainPiece::new("Huge", square, Tenths(max)).is_ok());
+        let bent = outline(&[(min, min), (max, min), (min + 1, min + 1), (min, max)]);
+        assert_eq!(
+            TerrainPiece::new("Bent", bent, Tenths(1)),
+            Err(InvalidTerrain::NotConvex)
+        );
+    }
+
+    #[test]
+    fn terrain_corners_stay_on_the_battlefield() {
+        let piece = |x| {
+            TerrainPiece::new("P", outline(&[(580, 50), (x, 50), (x, 70)]), Tenths(20)).unwrap()
+        };
+        let field = test_field().with_terrain(vec![piece(600)]).unwrap();
+        assert_eq!(field.terrain().len(), 1);
+        let err = test_field()
+            .with_terrain(vec![piece(600), piece(601)])
+            .unwrap_err();
+        assert_eq!(err, InvalidBattlefield::TerrainOffBattlefield(TerrainId(1)));
+        assert_eq!(
+            err.to_string(),
+            "a corner of terrain piece 1 lies outside the battlefield"
+        );
+        assert!(
+            test_field()
+                .with_terrain(vec![])
+                .unwrap()
+                .terrain()
+                .is_empty()
+        );
     }
 
     #[test]
