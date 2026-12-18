@@ -303,3 +303,61 @@ test('protectedTestEdits treats whitespace in strings as part of the test', () =
   const prot = new Set(['save_fails']);
   assert.deepEqual(lib.protectedTestEdits(mk('assert_eq!(m, "0.0 m");'), mk('assert_eq!(m, "0.0m");'), prot).changed, ['save_fails']);
 });
+
+const TS = `import { test, expect } from 'vitest';
+
+describe('camera', () => {
+  // Scenario: Zoom in past the limit
+  test('clamps to 3 m', () => {
+    const s = "a ) string { with braces";
+    expect(zoom(4, -2)).toBe(3);
+  });
+
+  test("Drag sideways", () => {
+    expect(\`\${1})\`).toBe('1)');
+  });
+
+  const helper = 1;
+  it('Escape', async () => {
+    expect(helper).toBe(1);
+  });
+});
+`;
+
+test('findTsTests finds Vitest tests, their bodies and Scenario comments (ADR 0025)', () => {
+  const t = lib.findTsTests(TS);
+  assert.deepEqual(
+    t.map((x) => [x.name, x.scenarios]),
+    [
+      ['clamps_to_3_m', ['Zoom in past the limit']],
+      ['drag_sideways', []],
+      ['escape', []],
+    ],
+  );
+  assert.ok(t[0].body.trim().endsWith('})'));
+  assert.ok(t[0].body.includes('toBe(3)'));
+  assert.ok(t[1].body.includes("toBe('1)')"));
+  assert.ok(!t[2].body.includes('helper = 1'));
+});
+
+test('indexTests reads .ts files as Vitest and covers scenarios by comment or title', () => {
+  const idx = lib.indexTests({ 'web/src/camera.test.ts': TS });
+  assert.ok(idx.has('zoom_in_past_the_limit'));
+  assert.ok(idx.has('drag_sideways'));
+  assert.equal(idx.get('zoom_in_past_the_limit')[0].file, 'web/src/camera.test.ts');
+});
+
+test('TEST_FILE picks Rust under crates and Vitest tests under web', () => {
+  assert.ok(lib.TEST_FILE.test('crates/rules/src/turn.rs'));
+  assert.ok(lib.TEST_FILE.test('web/src/camera.test.ts'));
+  assert.ok(!lib.TEST_FILE.test('web/src/camera.ts'));
+  assert.ok(!lib.TEST_FILE.test('web/node_modules/x/a.test.ts'));
+  assert.ok(!lib.TEST_FILE.test('spikes/renderer/threejs/src/a.test.ts'));
+});
+
+test('an edited Vitest scenario test counts as a protected test edit', () => {
+  const before = lib.indexTests({ 'web/src/camera.test.ts': TS });
+  const after = lib.indexTests({ 'web/src/camera.test.ts': TS.replace('toBe(3)', 'toBe(2)') });
+  const { changed } = lib.protectedTestEdits(before, after, new Set(['zoom_in_past_the_limit', 'escape']));
+  assert.deepEqual(changed, ['zoom_in_past_the_limit']);
+});

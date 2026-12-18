@@ -118,11 +118,71 @@ function findTests(src) {
   return tests;
 }
 
+// Index of the `)` that closes the `(` at `open`, skipping strings, template
+// literals and comments (TypeScript). Returns -1 if none.
+function matchParen(src, open) {
+  let depth = 0;
+  for (let i = open; i < src.length; i++) {
+    const c = src[i];
+    const next = src[i + 1];
+    if (c === '/' && next === '/') {
+      i = src.indexOf('\n', i);
+      if (i < 0) return -1;
+    } else if (c === '/' && next === '*') {
+      i = src.indexOf('*/', i + 2);
+      if (i < 0) return -1;
+      i++;
+    } else if (c === '"' || c === "'" || c === '`') {
+      for (i++; i < src.length && src[i] !== c; i++) if (src[i] === '\\') i++;
+    } else if (c === '(') {
+      depth++;
+    } else if (c === ')') {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+// Find Vitest tests in TypeScript source (ADR 0025): `test(` or `it(` calls,
+// including `.only`/`.skip`-free forms, with `// Scenario: <name>` comments on
+// the lines above. Returns [{ name, scenarios, body }] like findTests; name is
+// the slug of the test's title so a title equal to the scenario name counts.
+function findTsTests(src) {
+  const tests = [];
+  const lines = src.split('\n');
+  let off = 0;
+  let scenarios = [];
+  for (const line of lines) {
+    const t = line.trim();
+    let m;
+    if ((m = t.match(/^\/\/+\s*Scenario:\s*(.+?)\s*$/))) {
+      scenarios.push(m[1]);
+    } else if ((m = t.match(/^(?:test|it)\s*\(\s*(['"`])((?:\\.|(?!\1).)*)\1/))) {
+      const open = off + line.indexOf('(');
+      const end = matchParen(src, open);
+      const body = end < 0 ? src.slice(off) : src.slice(off, end + 1);
+      tests.push({ name: slug(m[2]), scenarios, body });
+      scenarios = [];
+    } else if (t === '' || t.startsWith('//')) {
+      // blank lines and other comments between Scenario comments and the test
+    } else {
+      scenarios = [];
+    }
+    off += line.length + 1;
+  }
+  return tests;
+}
+
+// Test files the scenario check reads: Rust under crates/, Vitest under web/.
+const TEST_FILE = /^(crates\/.*\.rs|web\/(?!.*node_modules\/).*\.test\.ts)$/;
+
 // Map scenario slug -> [{ file, name, body }] over { path: source } files.
+// .ts files are read as Vitest tests, everything else as Rust.
 function indexTests(files) {
   const idx = new Map();
   for (const [file, src] of Object.entries(files)) {
-    for (const t of findTests(src)) {
+    for (const t of /\.ts$/.test(file) ? findTsTests(src) : findTests(src)) {
       const keys = new Set([t.name, ...t.scenarios.map(slug)]);
       for (const k of keys) {
         if (!idx.has(k)) idx.set(k, []);
@@ -552,6 +612,9 @@ module.exports = {
   parseSpec,
   matchBrace,
   findTests,
+  findTsTests,
+  matchParen,
+  TEST_FILE,
   indexTests,
   requiredScenarios,
   coverage,
