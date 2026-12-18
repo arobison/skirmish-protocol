@@ -248,7 +248,7 @@ fn compare_products(a: i128, b: i128, c: i128, d: i128) -> Ordering {
 }
 
 /// The sum of two 256-bit numbers given as (high, low) halves.
-fn wide_add(a: (u128, u128), b: (u128, u128)) -> (u128, u128) {
+pub(crate) fn wide_add(a: (u128, u128), b: (u128, u128)) -> (u128, u128) {
     let (low, carry) = a.1.overflowing_add(b.1);
     (a.0 + b.0 + u128::from(carry), low)
 }

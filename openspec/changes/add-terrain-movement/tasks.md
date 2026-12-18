@@ -6,9 +6,9 @@
 
 ## 2. Moving over terrain
 
-- [ ] 2.1 Add the swept-base versus outline test and per-leg climb; verify with "Brushing past a crate", "Onto a crate", "Over the crate and down", "Tallest piece sets the climb" and "Climb pushes past Move", and that the existing path length scenarios pass
-- [ ] 2.2 Add the one-level check for final positions and set elevation after a move; verify with "Hanging off the edge", "Straddling two heights", "Two pieces of the same height" and "Moved onto a crate"
-- [ ] 2.3 Reject placements over terrain; verify with "Base on a crate", "Base touching a crate" and "Deployed on the ground"
+- [x] 2.1 Add the swept-base versus outline test and per-leg climb; verify with "Brushing past a crate", "Onto a crate", "Over the crate and down", "Tallest piece sets the climb" and "Climb pushes past Move", and that the existing path length scenarios pass
+- [x] 2.2 Add the one-level check for final positions and set elevation after a move; verify with "Hanging off the edge", "Straddling two heights", "Two pieces of the same height" and "Moved onto a crate"
+- [x] 2.3 Reject placements over terrain; verify with "Base on a crate", "Base touching a crate" and "Deployed on the ground"
 
 ## 3. Property test and docs
 

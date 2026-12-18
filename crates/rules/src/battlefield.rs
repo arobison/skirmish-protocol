@@ -234,12 +234,25 @@ fn leg_length(from: Position, to: Position) -> i128 {
 /// Exact for any positions and bases: it compares squared distances in
 /// half-tenths, widening to 256 bits where a product could pass `i128`.
 pub fn leg_crosses(base: Tenths, from: Position, to: Position, other: Footprint) -> bool {
-    let half = |t: Tenths| 2 * i128::from(t.0);
-    let (ax, ay) = (half(from.x), half(from.y));
-    let (bx, by) = (half(to.x), half(to.y));
-    let (cx, cy) = (half(other.center.x), half(other.center.y));
     // A diameter in tenths is the radius in half-tenths.
     let reach = i128::from(base.0) + i128::from(other.base.0);
+    segment_nearer_than(halves(from), halves(to), halves(other.center), reach)
+}
+
+/// A position in half-tenths.
+pub(crate) fn halves(at: Position) -> (i128, i128) {
+    (2 * i128::from(at.x.0), 2 * i128::from(at.y.0))
+}
+
+/// Whether the point `c` is less than `reach` from the segment from `a` to
+/// `b`, all in half-tenths, with coordinates no bigger than an `i32` in
+/// tenths allows. A segment of no length is the point `a`.
+pub(crate) fn segment_nearer_than(
+    (ax, ay): (i128, i128),
+    (bx, by): (i128, i128),
+    (cx, cy): (i128, i128),
+    reach: i128,
+) -> bool {
     let reach_squared = (reach * reach) as u128;
     let (dx, dy) = (bx - ax, by - ay);
     let (wx, wy) = (cx - ax, cy - ay);
