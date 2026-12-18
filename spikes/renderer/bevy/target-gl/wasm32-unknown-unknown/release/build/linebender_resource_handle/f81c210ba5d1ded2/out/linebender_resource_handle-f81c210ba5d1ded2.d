@@ -1,0 +1,9 @@
+/home/user/skirmish-protocol/spikes/renderer/bevy/target-gl/wasm32-unknown-unknown/release/build/linebender_resource_handle/f81c210ba5d1ded2/out/linebender_resource_handle-f81c210ba5d1ded2.d: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/linebender_resource_handle-0.1.1/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/linebender_resource_handle-0.1.1/src/blob.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/linebender_resource_handle-0.1.1/src/font.rs
+
+/home/user/skirmish-protocol/spikes/renderer/bevy/target-gl/wasm32-unknown-unknown/release/build/linebender_resource_handle/f81c210ba5d1ded2/out/liblinebender_resource_handle-f81c210ba5d1ded2.rlib: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/linebender_resource_handle-0.1.1/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/linebender_resource_handle-0.1.1/src/blob.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/linebender_resource_handle-0.1.1/src/font.rs
+
+/home/user/skirmish-protocol/spikes/renderer/bevy/target-gl/wasm32-unknown-unknown/release/build/linebender_resource_handle/f81c210ba5d1ded2/out/liblinebender_resource_handle-f81c210ba5d1ded2.rmeta: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/linebender_resource_handle-0.1.1/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/linebender_resource_handle-0.1.1/src/blob.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/linebender_resource_handle-0.1.1/src/font.rs
+
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/linebender_resource_handle-0.1.1/src/lib.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/linebender_resource_handle-0.1.1/src/blob.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/linebender_resource_handle-0.1.1/src/font.rs:

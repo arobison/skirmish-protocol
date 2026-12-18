@@ -1,0 +1,3 @@
+bevy::bevy_ecs::system::IntoSystem<<Func as Adapt<<S as bevy::bevy_ecs::system::IntoSystem<I, O, M>>::System>>::In, <Func as Adapt<<S as bevy::bevy_ecs::system::IntoSystem<I, O, M>>::System>>::Out, (bevy::bevy_ecs::system::IsAdapterSystemMarker, I, O, M)>
+bevy::bevy_ecs::system::IntoSystem<In, Out, (bevy::bevy_ecs::system::IsBuilderSystem, Marker)>
+bevy::bevy_ecs::system::IntoSystem<IA, OB, (bevy::bevy_ecs::system::IsPipeSystemMarker, OA, IB, MA, MB)>

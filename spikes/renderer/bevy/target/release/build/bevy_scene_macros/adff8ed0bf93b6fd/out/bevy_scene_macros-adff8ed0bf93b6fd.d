@@ -1,0 +1,10 @@
+/home/user/skirmish-protocol/spikes/renderer/bevy/target/release/build/bevy_scene_macros/adff8ed0bf93b6fd/out/bevy_scene_macros-adff8ed0bf93b6fd.d: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bevy_scene_macros-0.20.1/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bevy_scene_macros-0.20.1/src/bsn/mod.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bevy_scene_macros-0.20.1/src/bsn/codegen.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bevy_scene_macros-0.20.1/src/bsn/parse.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bevy_scene_macros-0.20.1/src/bsn/types.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bevy_scene_macros-0.20.1/src/scene_component.rs
+
+/home/user/skirmish-protocol/spikes/renderer/bevy/target/release/build/bevy_scene_macros/adff8ed0bf93b6fd/out/libbevy_scene_macros-adff8ed0bf93b6fd.so: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bevy_scene_macros-0.20.1/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bevy_scene_macros-0.20.1/src/bsn/mod.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bevy_scene_macros-0.20.1/src/bsn/codegen.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bevy_scene_macros-0.20.1/src/bsn/parse.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bevy_scene_macros-0.20.1/src/bsn/types.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bevy_scene_macros-0.20.1/src/scene_component.rs
+
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bevy_scene_macros-0.20.1/src/lib.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bevy_scene_macros-0.20.1/src/bsn/mod.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bevy_scene_macros-0.20.1/src/bsn/codegen.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bevy_scene_macros-0.20.1/src/bsn/parse.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bevy_scene_macros-0.20.1/src/bsn/types.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bevy_scene_macros-0.20.1/src/scene_component.rs:

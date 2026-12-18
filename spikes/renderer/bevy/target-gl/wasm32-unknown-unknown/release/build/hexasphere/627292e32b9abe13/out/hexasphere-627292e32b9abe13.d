@@ -1,0 +1,11 @@
+/home/user/skirmish-protocol/spikes/renderer/bevy/target-gl/wasm32-unknown-unknown/release/build/hexasphere/627292e32b9abe13/out/hexasphere-627292e32b9abe13.d: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hexasphere-19.0.0/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hexasphere-19.0.0/src/interpolation.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hexasphere-19.0.0/src/math.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hexasphere-19.0.0/src/shapes.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hexasphere-19.0.0/src/slice.rs
+
+/home/user/skirmish-protocol/spikes/renderer/bevy/target-gl/wasm32-unknown-unknown/release/build/hexasphere/627292e32b9abe13/out/libhexasphere-627292e32b9abe13.rlib: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hexasphere-19.0.0/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hexasphere-19.0.0/src/interpolation.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hexasphere-19.0.0/src/math.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hexasphere-19.0.0/src/shapes.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hexasphere-19.0.0/src/slice.rs
+
+/home/user/skirmish-protocol/spikes/renderer/bevy/target-gl/wasm32-unknown-unknown/release/build/hexasphere/627292e32b9abe13/out/libhexasphere-627292e32b9abe13.rmeta: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hexasphere-19.0.0/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hexasphere-19.0.0/src/interpolation.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hexasphere-19.0.0/src/math.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hexasphere-19.0.0/src/shapes.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hexasphere-19.0.0/src/slice.rs
+
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hexasphere-19.0.0/src/lib.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hexasphere-19.0.0/src/interpolation.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hexasphere-19.0.0/src/math.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hexasphere-19.0.0/src/shapes.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hexasphere-19.0.0/src/slice.rs:
