@@ -129,7 +129,7 @@ let field = Battlefield::new(
 .unwrap()
 .with_objectives(vec![Objective::new("North", Position::new(100, 60))])
 .unwrap();
-let trooper = ModelProfile::new(4, 4, None, 1, Tenths::meters(1), Tenths::meters(6), vec![]).unwrap();
+let trooper = ModelProfile::new(4, 4, None, 1, Tenths::meters(1), Tenths::meters(6), Tenths::meters(2), vec![]).unwrap();
 let army = Army::new("Example", vec![UnitProfile::new("Pair", vec![trooper; 2]).unwrap()]).unwrap();
 
 // The roll's winner places first; nobody has a turn until round 1.

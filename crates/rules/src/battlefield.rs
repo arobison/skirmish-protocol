@@ -46,6 +46,9 @@ pub const MIN_BASE: Tenths = Tenths(1);
 /// The smallest Move a model can have: 0.1 m.
 pub const MIN_MOVE: Tenths = Tenths(1);
 
+/// The smallest Height a model can have: 0.1 m.
+pub const MIN_HEIGHT: Tenths = Tenths(1);
+
 /// A point on the battlefield, in tenths of a meter from the corner where
 /// player A's side begins: `x` across, `y` up the battlefield.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]

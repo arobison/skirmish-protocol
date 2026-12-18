@@ -57,6 +57,7 @@ name = "Command Team"
   health = 3                      # at least 1
   base = 1.2                      # base diameter in meters, at least 0.1
   move = 6.0                      # Move in meters, at least 0.1
+  height = 2.0                    # Height in meters, at least 0.1
   weapons = ["Pistol", "Blade"]   # optional; names defined above
 
   [[units.models]]                # model entry 2: two troopers
@@ -66,6 +67,7 @@ name = "Command Team"
   health = 1
   base = 1.0
   move = 6.0
+  height = 2.0
   weapons = ["Rifle"]
 ```
 
@@ -131,6 +133,7 @@ name = "Line Squad"
   health = 1
   base = 1.0
   move = 6.0
+  height = 2.0
   weapons = ["Rifle"]
 "#;
 
