@@ -33,6 +33,7 @@ Out of scope, each for a later change:
 ### Modified Capabilities
 
 - `army-data`: adds a required weapon kind (close-combat or ranged).
+- `movement`: two scenarios of "Paths cross friends but not enemies" move the enemy from 12 m to 13 m, so the mover no longer starts in combat (which now forbids moving). The rule is unchanged.
 
 ## Impact
 
