@@ -2,8 +2,8 @@
 
 ## 1. Geometry
 
-- [ ] 1.1 Add `crates/rules/src/battlefield.rs` with `Tenths`, `Position`, `Zone` and `Battlefield` (validated), edge-to-edge "within", overlap, board-bound and zone checks per design.md; verify with tests for "Position between whole meters", "Exactly 2 m apart", "Just over", "Diagonal measured exactly", "Touching bases", "Overlapping bases", "Base on the edge" and "Base over the edge"
-- [ ] 1.2 Add the unit-spread check; verify with tests for "Line of five", "Two separate groups" and "Single model unit"
+- [x] 1.1 Add `crates/rules/src/battlefield.rs` with `Tenths`, `Position`, `Zone` and `Battlefield` (validated), edge-to-edge "within", overlap, board-bound and zone checks per design.md; verify with tests for "Position between whole meters", "Exactly 2 m apart", "Just over", "Diagonal measured exactly", "Touching bases", "Overlapping bases", "Base on the edge" and "Base over the edge"
+- [x] 1.2 Add the unit-spread check; verify with tests for "Line of five", "Two separate groups" and "Single model unit"
 
 ## 2. Data
 
