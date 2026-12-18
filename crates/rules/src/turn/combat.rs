@@ -69,7 +69,7 @@ impl Match {
     }
 
     /// `target` is an enemy of `unit`, placed and not destroyed.
-    fn check_enemy(&self, unit: UnitId, target: UnitId) -> Result<(), OrderError> {
+    pub(super) fn check_enemy(&self, unit: UnitId, target: UnitId) -> Result<(), OrderError> {
         let owner = self.units[unit.0 as usize].owner;
         match self.unit(target) {
             Some(t) if t.owner != owner && t.placed && !t.destroyed => Ok(()),
