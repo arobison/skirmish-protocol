@@ -107,6 +107,11 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           trigger_phrase: "@claude"
           use_sticky_comment: "true"
+          # auto-build PRs are opened by the Claude GitHub App, which the action
+          # does not count as a writer, so by default it denies every command
+          # that runs checkout code (cargo). The `check` job already limits this
+          # run to owner comments on open auto-build/* PRs from this repo.
+          restrict_untrusted_prs: "false"
           claude_args: >-
             --model ${{ env.MODEL }}
             --effort ${{ env.EFFORT }}
