@@ -23,6 +23,9 @@ context: |
   - Damage: Health a weapon removes from a model per failed save
   - Health: damage a model can take before it is destroyed
   - Natural roll: the number a die shows before any modifier
+  - Base: the round footprint a model stands on; distances are measured between base edges
+  - Deployment zone: the rectangle of the battlefield where a player places their units before round 1
+  - Spread distance: how close (2 m) each model must be to another model of its unit
 
   Before proposing, read docs/vision.md (pillars, non-goals) and the GitHub issue
   for the intent; the ranked backlog is the sub-issue order of the milestone issue
