@@ -7,42 +7,46 @@
 #
 # First guess for a 40 to 60 minute match; playtests will tune every number.
 #
-# Kind and range: the file format can't hold them yet. Close combat (#13)
-# adds `kind` and shooting (#12) adds `range` and `heavy`. Each weapon's
-# planned values are in the comment beside it; those builds turn the comments
-# into keys.
+# Range and heavy: the file format can't hold them until shooting (#12) is
+# built. Each ranged weapon's planned values are in the comment beside it;
+# that build turns the comments into keys.
 
 name = "Ninth Bastion"
 
-[weapons."Lance Rifle"]          # kind = "ranged", range = 24.0
+[weapons."Lance Rifle"]          # range = 24.0
+kind = "ranged"
 attacks = 2
 accuracy = 3
 power = 4
 penetration = 1
 damage = 1
 
-[weapons.Sidearm]                # kind = "ranged", range = 12.0
+[weapons.Sidearm]                # range = 12.0
+kind = "ranged"
 attacks = 1
 accuracy = 3
 power = 4
 penetration = 0
 damage = 1
 
-[weapons."Breach Cannon"]        # kind = "ranged", range = 36.0, heavy = true
+[weapons."Breach Cannon"]        # range = 36.0, heavy = true
+kind = "ranged"
 attacks = 1
 accuracy = 4
 power = 9
 penetration = 3
 damage = 3
 
-[weapons."Arc Blade"]            # kind = "close"
+[weapons."Arc Blade"]
+kind = "close"
 attacks = 3
 accuracy = 3
 power = 5
 penetration = 2
 damage = 1
 
-[weapons."Combat Knife"]         # kind = "close"
+[weapons."Combat Knife"]
+kind = "close"
 attacks = 2
 accuracy = 3
 power = 4
