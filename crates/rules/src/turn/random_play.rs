@@ -9,7 +9,7 @@
 use std::collections::BTreeSet;
 
 use super::*;
-use crate::battlefield::{Tenths, Zone};
+use crate::battlefield::{Tenths, TerrainPiece, Zone};
 use crate::dice::{Dice, SeededDice};
 
 /// Picks uniformly among the legal orders of the player whose turn it is.
@@ -194,6 +194,7 @@ fn pick(dice: &mut impl Dice, n: usize) -> usize {
 
 /// Everything needed to replay a match, and what it produced.
 struct Record {
+    field: Battlefield,
     settings: MatchSettings,
     units: Vec<UnitSetup>,
     seed: u64,
@@ -202,6 +203,8 @@ struct Record {
     end: Match,
     /// How many move actions were taken.
     moves: u32,
+    /// How many moves left a model of the moving unit above the ground.
+    raised_moves: u32,
 }
 
 /// Checks the deployment, turn and scoring rules over a match's events as
@@ -364,9 +367,48 @@ fn field() -> Battlefield {
     .unwrap()
 }
 
+/// [`field`] with terrain to climb (spec: `movement`): a crate in player
+/// A's zone and a wall in player B's, a low ledge just outside each zone,
+/// a 3 m roof over the Center objective, steps of 1 m and 2 m side by
+/// side, and a low ramp.
+fn terrain_field() -> Battlefield {
+    let piece = |name: &str, corners: &[(i32, i32)], height: i32| {
+        let corners = corners.iter().map(|&(x, y)| Position::new(x, y)).collect();
+        TerrainPiece::new(name, corners, Tenths(height)).unwrap()
+    };
+    let rect = |name: &str, (x0, y0): (i32, i32), (x1, y1): (i32, i32), height: i32| {
+        piece(name, &[(x0, y0), (x1, y0), (x1, y1), (x0, y1)], height)
+    };
+    field()
+        .with_terrain(vec![
+            rect("Crate", (120, 80), (140, 120), 10),
+            rect("Ledge A", (40, 130), (240, 170), 10),
+            rect("Ledge B", (360, 270), (560, 310), 10),
+            rect("Wall", (200, 360), (400, 370), 20),
+            rect("Roof", (260, 180), (340, 260), 30),
+            rect("Low step", (400, 140), (440, 180), 10),
+            rect("High step", (440, 140), (480, 180), 20),
+            piece("Ramp", &[(500, 250), (560, 250), (500, 300)], 10),
+        ])
+        .unwrap()
+}
+
+/// Checks every model stands with its whole base on one level, at that
+/// level's elevation (spec: `movement`).
+fn check_levels(game: &Match, context: &str) {
+    let terrain = game.battlefield().unwrap().terrain();
+    for (id, footprint) in game.standing_models() {
+        assert_eq!(
+            one_level(footprint.base, footprint.center, terrain),
+            Some(footprint.elevation),
+            "{context}: {id} is not on one level"
+        );
+    }
+}
+
 /// Checks the positions every model ends deployment with: on the
-/// battlefield, in its owner's zone, overlapping no other base, and each
-/// unit in one group.
+/// battlefield, in its owner's zone, on the ground, overlapping no other
+/// base, and each unit in one group.
 fn check_deployment(game: &Match, context: &str) {
     let field = game.battlefield().unwrap();
     let all: Vec<(ModelId, Footprint)> = game.standing_models().collect();
@@ -378,6 +420,11 @@ fn check_deployment(game: &Match, context: &str) {
             field.zone(owner).contains(footprint),
             "{context}: {id} out of zone"
         );
+        assert!(
+            !over_terrain(footprint.base, footprint.center, field.terrain()),
+            "{context}: {id} deployed over terrain"
+        );
+        assert_eq!(footprint.elevation, Tenths(0), "{context}: {id} raised");
         for &(other, standing) in &all[..i] {
             assert!(
                 !footprint.overlaps(standing),
@@ -436,10 +483,22 @@ fn check_after_move(game: &Match, mover: UnitId, context: &str) {
 /// Plays one match to its end with random orders, deploying first on
 /// [`field`], checking the rules after every order.
 fn play(settings: MatchSettings, units: Vec<UnitSetup>, seed: u64, player_seed: u64) -> Record {
+    play_on(field(), settings, units, seed, player_seed)
+}
+
+/// [`play`] on `field`.
+fn play_on(
+    field: Battlefield,
+    settings: MatchSettings,
+    units: Vec<UnitSetup>,
+    seed: u64,
+    player_seed: u64,
+) -> Record {
     const MAX_ORDERS: usize = 10_000;
     let context = format!("seed {seed}");
     let mut dice = SeededDice::new(seed);
-    let (mut game, mut events) = Match::setup(settings, Some(&field()), &units, &mut dice).unwrap();
+    let mut raised_moves = 0;
+    let (mut game, mut events) = Match::setup(settings, Some(&field), &units, &mut dice).unwrap();
     let mut checker = Checker::new(units.len());
     checker.check(&events, &context);
     let mut player = RandomPlayer::new(player_seed);
@@ -461,6 +520,11 @@ fn play(settings: MatchSettings, units: Vec<UnitSetup>, seed: u64, player_seed: 
             if let Event::UnitMoved { unit, paths } = event {
                 assert!(!paths.is_empty(), "{context}: {unit} moved no model");
                 check_after_move(&game, *unit, &context);
+                check_levels(&game, &context);
+                let mover = game.unit(*unit).unwrap();
+                if mover.models().iter().any(|m| m.elevation() > Tenths(0)) {
+                    raised_moves += 1;
+                }
             }
         }
         orders.push(order);
@@ -469,6 +533,7 @@ fn play(settings: MatchSettings, units: Vec<UnitSetup>, seed: u64, player_seed: 
     assert!(game.result().is_some(), "{context}: no legal order left");
     assert_eq!(game.scores(), checker.scores, "{context}: scores differ");
     Record {
+        field,
         settings,
         units,
         seed,
@@ -476,14 +541,20 @@ fn play(settings: MatchSettings, units: Vec<UnitSetup>, seed: u64, player_seed: 
         events,
         end: game,
         moves: checker.moves,
+        raised_moves,
     }
 }
 
 /// Plays a recorded match again from its setup, seed and orders.
 fn replay(record: &Record) -> (Match, Vec<Event>) {
     let mut dice = SeededDice::new(record.seed);
-    let (mut game, mut events) =
-        Match::setup(record.settings, Some(&field()), &record.units, &mut dice).unwrap();
+    let (mut game, mut events) = Match::setup(
+        record.settings,
+        Some(&record.field),
+        &record.units,
+        &mut dice,
+    )
+    .unwrap();
     for order in &record.orders {
         events.extend(game.apply(order.clone(), &mut dice).unwrap());
     }
@@ -559,6 +630,25 @@ fn random_matches_follow_the_turn_rules() {
     assert!(by_winner.iter().all(|&n| n > 0), "endings: {by_winner:?}");
     assert!(won_on_score > 0, "no match was won on score");
     assert!(moves > 10_000, "only {moves} moves");
+}
+
+#[test]
+fn random_matches_climb_terrain() {
+    let mut setup_dice = SeededDice::new(20_261_218);
+    let (mut moves, mut raised_moves) = (0, 0);
+    for seed in 1..=500u64 {
+        let (settings, units) = random_setup(&mut setup_dice);
+        let record = play_on(terrain_field(), settings, units, seed, seed + 1_000_000);
+        assert!(record.end.result().is_some(), "seed {seed}: no result");
+        let (end, events) = replay(&record);
+        assert_eq!(events, record.events, "seed {seed}: replay differs");
+        assert_eq!(end, record.end, "seed {seed}: replay ends differently");
+        moves += record.moves;
+        raised_moves += record.raised_moves;
+    }
+    // Random legal moves climb onto terrain, not only around it.
+    assert!(moves > 2_000, "only {moves} moves");
+    assert!(raised_moves >= 20, "only {raised_moves} moves climbed");
 }
 
 // Requirement: Matches replay from seed and orders

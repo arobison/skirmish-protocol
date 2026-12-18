@@ -12,8 +12,8 @@
 
 ## 3. Property test and docs
 
-- [ ] 3.1 Extend the random-order property test with a map that has terrain, so random legal moves climb; verify every match ends and replays exactly, and extend the `i128` worst-case test to the new predicates
-- [ ] 3.2 Document climbing, levels and 3D distance in the rules README; verify `cargo test --workspace`, clippy, the wasm builds of `rules` and `content`, and `scripts/fitness/rules-crate-purity.sh` pass
+- [x] 3.1 Extend the random-order property test with a map that has terrain, so random legal moves climb; verify every match ends and replays exactly, and extend the `i128` worst-case test to the new predicates
+- [x] 3.2 Document climbing, levels and 3D distance in the rules README; verify `cargo test --workspace`, clippy, the wasm builds of `rules` and `content`, and `scripts/fitness/rules-crate-purity.sh` pass
 
 ## Workflow follow-up
 
