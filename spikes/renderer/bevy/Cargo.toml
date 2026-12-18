@@ -1,0 +1,24 @@
+[package]
+name = "spike-bevy"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+spike-scene = { path = "../scene" }
+rules = { path = "../../../crates/rules" }
+bevy = { version = "0.20", default-features = false, features = ["3d", "web"] }
+
+[features]
+# Bevy picks one web backend at compile time: WebGPU only, or WebGL2 only.
+webgpu = ["bevy/webgpu"]
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-sys = { version = "0.3", features = ["Document", "Window", "Element", "HtmlElement"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1

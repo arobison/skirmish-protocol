@@ -1,0 +1,9 @@
+[package]
+name = "spike-scene"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rules = { path = "../../../crates/rules" }
+content = { path = "../../../crates/content" }

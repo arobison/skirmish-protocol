@@ -1,0 +1,18 @@
+{
+  "name": "spike-threejs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "wasm": "cd ../bridge && cargo build --release --target wasm32-unknown-unknown && wasm-bindgen --target web --out-dir ../threejs/src/wasm target/wasm32-unknown-unknown/release/spike_bridge.wasm",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  }
+}
