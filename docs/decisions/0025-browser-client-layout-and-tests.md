@@ -1,4 +1,4 @@
-# 0024. Keep the browser client in web/, talk to it through a snapshot, and test its scenarios in TypeScript
+# 0025. Keep the browser client in web/, talk to it through a snapshot, and test its scenarios in TypeScript
 
 - Status: Proposed
 - Date: 2026-12-18

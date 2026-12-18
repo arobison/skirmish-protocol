@@ -38,7 +38,7 @@ None. The view reads match state and places units only through existing rules.
 
 - New `web/`: TypeScript, three.js WebGPU renderer, HTML HUD (ADR 0021).
 - New `crates/web-bridge`: the one wasm-bindgen crate the page calls; it loads files, places units and returns a read-only snapshot of the match. `crates/rules` stays dependency-free.
-- New ADR 0024: client layout, the snapshot bridge, and how client tests count as scenario tests.
+- New ADR 0025: client layout, the snapshot bridge, and how client tests count as scenario tests.
 - Needs a separate tooling PR before the build: CI builds and tests `web/`, the scenario check reads `web/` tests, and the auto-build may run npm. A change can't edit its judges (ADR 0013).
 - Uses the starter map and armies from #67 when they exist, else the test fixtures.
 - Tier 2: a new public interface (the bridge) and an ADR.

@@ -4,7 +4,7 @@
 
 Built: map and faction loading in `crates/content` (ADR 0014), deployment through `Order::Place`, positions and 3D distance (ADR 0016, 0021 terrain), sight shapes (ADR 0020) and the full `Match` state. No browser code exists outside `spikes/renderer`, which is reference only. ADR 0021 (renderer) fixes the stack: TypeScript, three.js `WebGPURenderer`, WebGPU only, an HTML HUD, and one wasm-bindgen crate between the page and the rules. See proposal.md and the delta spec.
 
-ADRs this design relies on: 0002, 0003, 0004, 0011 (orders in, events out), 0013 (every scenario has a test), 0014, 0016, 0020, 0021 (three.js client, HTML HUD). It adds ADR 0024.
+ADRs this design relies on: 0002, 0003, 0004, 0011 (orders in, events out), 0013 (every scenario has a test), 0014, 0016, 0020, 0021 (three.js client, HTML HUD). It adds ADR 0025.
 
 ## Goals / Non-Goals
 
@@ -47,7 +47,7 @@ ADRs this design relies on: 0002, 0003, 0004, 0011 (orders in, events out), 0013
 
 - `Raycaster` against model, terrain and table meshes together; the first hit wins, so terrain in front blocks a pick. Click vs drag: pointer movement over 5 CSS pixels between down and up is a drag.
 
-### Testing (ADR 0013, 0024)
+### Testing (ADR 0013, 0025)
 
 - Bridge scenarios (starter files, problems, layout) are Rust tests in `crates/web-bridge`, run natively with `cargo test`.
 - Page scenarios are Vitest tests in `web/src/**/*.test.ts`, each with `// Scenario: <exact name>` above its `test(`. Raycasting, camera math and geometry run in Node without a GPU; the panel and the WebGPU message run in happy-dom with a fake `navigator.gpu`. No test needs a real renderer.
