@@ -283,10 +283,10 @@ fn winner_places_first() {
 
 #[test]
 fn larger_army_finishes() {
-    let mut game = deploying(&[1, 1], &[1, 1, 1, 1], B);
+    let mut game = deploying(&[1, 1], &[1, 1, 1, 1], A);
     let events = deploy_all(&mut game);
-    // B, A, B, then A's second unit; B places its third and fourth.
-    assert_eq!(placers(&game, &events), [B, A, B, A, B, B]);
+    // A, B, then A's second unit; B places its second, third and fourth.
+    assert_eq!(placers(&game, &events), [A, B, A, B, B, B]);
     let last_placed = events
         .iter()
         .rposition(|e| matches!(e, Event::UnitPlaced { .. }))
@@ -296,10 +296,10 @@ fn larger_army_finishes() {
 }
 
 #[test]
-fn larger_army_finishes_after_losing_the_roll() {
-    let mut game = deploying(&[1, 1], &[1, 1, 1, 1], A);
+fn larger_army_finishes_after_winning_the_roll() {
+    let mut game = deploying(&[1, 1], &[1, 1, 1, 1], B);
     let events = deploy_all(&mut game);
-    assert_eq!(placers(&game, &events), [A, B, A, B, B, B]);
+    assert_eq!(placers(&game, &events), [B, A, B, A, B, B]);
 }
 
 // Requirement: A placement places the whole unit inside its zone
