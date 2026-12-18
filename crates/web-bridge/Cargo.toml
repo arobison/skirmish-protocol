@@ -1,0 +1,20 @@
+[package]
+name = "web-bridge"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The one wasm-bindgen crate the browser client calls (ADR 0021, 0025)."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+rules = { path = "../rules" }
+content = { path = "../content" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+wasm-bindgen = "0.2"
+
+[dev-dependencies]
+ts-rs = "11"

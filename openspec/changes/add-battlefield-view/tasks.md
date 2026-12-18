@@ -2,9 +2,9 @@
 
 ## 1. Bridge
 
-- [ ] 1.1 Create `crates/web-bridge` with `startMatch` loading the map and two faction files and returning problems; verify with "Map with a zone past the edge" and "Two problems in one army file"
-- [ ] 1.2 Place every unit through `Order::Place` in the fixed row layout; verify with "Both armies on the table" and "Same layout every time"
-- [ ] 1.3 Return the snapshot with generated TypeScript types; verify the generated file matches and the crate builds for wasm32
+- [x] 1.1 Create `crates/web-bridge` with `startMatch` loading the map and two faction files and returning problems; verify with "Map with a zone past the edge" and "Two problems in one army file"
+- [x] 1.2 Place every unit through `Order::Place` in the fixed row layout; verify with "Both armies on the table" and "Same layout every time"
+- [x] 1.3 Return the snapshot with generated TypeScript types; verify the generated file matches and the crate builds for wasm32
 
 ## 2. Page and scene
 
