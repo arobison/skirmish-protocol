@@ -30,6 +30,11 @@ jobs:
         run: cargo test --workspace
       - name: Build rules for wasm32
         run: cargo build -p rules --target wasm32-unknown-unknown
+      # The match server runs only as wasm32 on Cloudflare Workers (ADR 0024).
+      # Skipped until add-hosted-build's code PR adds the crate.
+      - name: Build server for wasm32
+        if: hashFiles('crates/server/Cargo.toml') != ''
+        run: cargo clippy -p server --target wasm32-unknown-unknown -- -D warnings
 
   # The browser client (ADR 0021, 0025). Skipped until web/ exists.
   web:

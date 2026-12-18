@@ -50,14 +50,14 @@ A model's path SHALL NOT take its base through any part of an enemy model's base
 - **THEN** the move is accepted
 
 #### Scenario: Through an enemy model
-- **GIVEN** an enemy model with a 1 m base at (12, 10)
+- **GIVEN** an enemy model with a 1 m base at (13, 10)
 - **WHEN** a model with a 1 m base and Move 6 m moves from (10, 10) to (16, 10) in one leg
 - **THEN** the move is rejected with an error naming both models, and nothing changes
 
 #### Scenario: Around an enemy model
-- **GIVEN** an enemy model with a 1 m base at (12, 10)
+- **GIVEN** an enemy model with a 1 m base at (13, 10)
 - **WHEN** a model with a 1 m base and Move 8 m moves from (10, 10) to (10, 11) and then to (16, 11)
-- **THEN** its base only touches the enemy base as it passes (12, 11), and the move is accepted
+- **THEN** its base only touches the enemy base as it passes (13, 11), and the move is accepted
 
 ### Requirement: Moves keep 1 m from enemies
 No model SHALL end a move within 1 m of an enemy model. Why: contact is a deliberate decision made by charging, not a side effect of moving.

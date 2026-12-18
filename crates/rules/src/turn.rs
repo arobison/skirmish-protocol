@@ -24,10 +24,14 @@ use crate::climb::{level_at, one_level, over_terrain, path_cost};
 use crate::dice::Dice;
 use crate::sight::{self, Cylinder, SightReport};
 
+mod combat;
+#[cfg(test)]
+mod combat_tests;
 #[cfg(test)]
 mod deployment_tests;
 #[cfg(test)]
 mod movement_tests;
+pub use combat::Strikes;
 #[cfg(test)]
 mod objective_tests;
 #[cfg(test)]
@@ -45,9 +49,16 @@ pub const DEFAULT_ROUNDS: u32 = 5;
 /// The most actions a unit can take in one activation.
 pub const MAX_ACTIONS: u8 = 2;
 
-/// How close to an enemy model no move may end: 1 m. Exactly 1 m counts
-/// as within.
-pub const KEEP_AWAY: Tenths = Tenths::meters(1);
+/// Reach: how close a model must be to an enemy model to fight it, 1 m
+/// edge to edge. Exactly 1 m counts as within. One distance for every rule
+/// about contact (ADR 0018).
+pub const REACH: Tenths = Tenths::meters(1);
+
+/// How close to an enemy model no move may end: reach, 1 m.
+pub const KEEP_AWAY: Tenths = REACH;
+
+/// The longest charge path: 2 dice can't roll more than 12 m.
+pub const CHARGE_MAX: Tenths = Tenths::meters(12);
 
 /// A model's place in its unit's model order, counting from 0.
 pub type ModelIndex = u32;
@@ -176,9 +187,11 @@ impl Model {
         self.position
     }
 
-    /// The model's base where it stands, at its elevation, if placed.
+    /// The model's base where it stands, at its elevation, if placed and
+    /// not destroyed. A model at 0 Health is off the battlefield.
     fn footprint(&self) -> Option<Footprint> {
         self.position
+            .filter(|_| self.health > 0)
             .map(|p| Footprint::new(p, self.profile.base()).raised(self.elevation))
     }
 
@@ -292,6 +305,20 @@ pub enum Action {
     Move {
         paths: Vec<(ModelIndex, Vec<Position>)>,
     },
+    /// Charge `target`, an enemy unit: the paths are given before the
+    /// charge roll, which must reach the longest of them. A charge that
+    /// lands fights the target at once (spec: `close-combat`).
+    Charge {
+        target: UnitId,
+        paths: Vec<(ModelIndex, Vec<Position>)>,
+    },
+    /// Fight `target`, an enemy unit within reach.
+    Fight { target: UnitId },
+    /// Leave combat: a move that must end more than 1 m from every enemy.
+    /// Only as the first action; it ends the activation.
+    Withdraw {
+        paths: Vec<(ModelIndex, Vec<Position>)>,
+    },
     /// The stand-in action that exists only in this crate's tests.
     #[cfg(test)]
     Test(TestAction),
@@ -403,6 +430,19 @@ pub enum OrderError {
     /// This model would end its move with its base partly over terrain and
     /// partly not, or over pieces of different heights.
     NotOnOneLevel(ModelId),
+    /// The unit is in combat, so it can't move or charge.
+    InCombat(UnitId),
+    /// The unit is not in combat, so it can't withdraw.
+    NotInCombat(UnitId),
+    /// The unit named is not an enemy unit standing on the battlefield.
+    NotAnEnemy(UnitId),
+    /// No path of the charge ends within reach of this target unit.
+    ChargeOutOfReach(UnitId),
+    /// This model's charge path is longer than 12 m, which 2 dice can't
+    /// roll.
+    ChargeTooLong(ModelId),
+    /// No model of the acting unit is within reach of this enemy unit.
+    NotWithinReach(UnitId),
 }
 
 impl fmt::Display for OrderError {
@@ -460,6 +500,16 @@ impl fmt::Display for OrderError {
             Self::NotOnOneLevel(model) => {
                 write!(f, "{model} would not end with its whole base on one level")
             }
+            Self::InCombat(unit) => write!(f, "{unit} is in combat; it can fight or withdraw"),
+            Self::NotInCombat(unit) => write!(f, "{unit} is not in combat"),
+            Self::NotAnEnemy(unit) => write!(f, "{unit} is not an enemy unit on the battlefield"),
+            Self::ChargeOutOfReach(unit) => {
+                write!(f, "no charge path ends within {REACH} of {unit}")
+            }
+            Self::ChargeTooLong(model) => {
+                write!(f, "{model}'s charge path is longer than {CHARGE_MAX}")
+            }
+            Self::NotWithinReach(unit) => write!(f, "{unit} is not within {REACH}"),
         }
     }
 }
@@ -501,6 +551,22 @@ pub enum Event {
         unit: UnitId,
         paths: Vec<(ModelIndex, Vec<Position>)>,
     },
+    /// A charge roll: both dice, and whether the total reached the longest
+    /// path. A charge that landed is followed by `UnitMoved` and `Fight`.
+    ChargeRolled {
+        unit: UnitId,
+        target: UnitId,
+        dice: [u8; 2],
+        landed: bool,
+    },
+    /// A fight: the active unit's strikes, then the opposing unit's strike
+    /// back, if any of its models survived.
+    Fight {
+        attacker: UnitId,
+        defender: UnitId,
+        strikes: Strikes,
+        strike_back: Option<Strikes>,
+    },
     /// A unit was destroyed.
     UnitDestroyed { unit: UnitId },
     /// A unit's activation ended.
@@ -520,6 +586,20 @@ pub enum Event {
     },
     /// The match ended.
     MatchEnded { result: MatchResult },
+}
+
+/// What a set of paths is for, which decides its length limit and how
+/// near enemies it may end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PathMode {
+    /// A move: within Move, ending more than 1 m from every enemy.
+    Move,
+    /// A charge at this unit: within 12 m, ending within reach of the
+    /// target and of no other enemy unit.
+    Charge(UnitId),
+    /// A withdraw: within Move, every model of the unit ending more than
+    /// 1 m from every enemy.
+    Withdraw,
 }
 
 /// The activation in progress: its unit, how many actions it has taken and
@@ -842,11 +922,18 @@ impl Match {
     /// is, an eligible unit, it stands on a battlefield and it has an
     /// action left.
     pub fn can_move(&self, unit: UnitId) -> bool {
+        self.can_take_field_action(unit) && !self.in_combat(unit)
+    }
+
+    /// Whether `unit` could take an action on the battlefield right now
+    /// (move, charge, fight or withdraw), given a legal order: it may act,
+    /// stands on a battlefield and has an action left.
+    fn can_take_field_action(&self, unit: UnitId) -> bool {
         self.can_act(unit)
             && self.battlefield.is_some()
             && self
                 .unit(unit)
-                .is_some_and(|u| u.placed && !u.models.is_empty())
+                .is_some_and(|u| u.placed && !u.destroyed && !u.models.is_empty())
             && self.actions_left(unit)
     }
 
@@ -914,7 +1001,7 @@ impl Match {
                     self.activation = None;
                     events.push(Event::ActivationEnded { unit });
                     self.end_match(result, &mut events);
-                } else if self.actions_for(unit).is_empty() && !self.can_move(unit) {
+                } else if self.actions_for(unit).is_empty() && !self.can_take_field_action(unit) {
                     self.end_activation(&mut events);
                 }
             }
@@ -965,11 +1052,17 @@ impl Match {
                 }
                 match action {
                     Action::Move { paths } => {
-                        if !self.can_move(unit) {
+                        if !self.can_take_field_action(unit) {
                             return Err(OrderError::ActionNotAvailable(unit));
                         }
-                        self.check_move(unit, paths)?;
+                        if self.in_combat(unit) {
+                            return Err(OrderError::InCombat(unit));
+                        }
+                        self.check_paths(unit, paths, PathMode::Move)?;
                     }
+                    Action::Charge { target, paths } => self.check_charge(unit, *target, paths)?,
+                    Action::Fight { target } => self.check_fight(unit, *target)?,
+                    Action::Withdraw { paths } => self.check_withdraw(unit, paths)?,
                     #[cfg(test)]
                     Action::Test(_) => {
                         if !self.actions_for(unit).contains(action) {
@@ -992,19 +1085,19 @@ impl Match {
         Ok(())
     }
 
-    /// Checks a move by `unit`, which may act now, without changing
-    /// anything. In order: every model named is the unit's and named once;
-    /// some model ends somewhere new; each path, with its climbs, is within
-    /// its model's Move; no path crosses an enemy base; every moved model
-    /// ends with its whole base on one level; no model ends within
-    /// [`KEEP_AWAY`] of an enemy, counting the height gap; then, at the
-    /// final positions, every base
-    /// is on the battlefield, overlaps no other base, and the unit is in
-    /// one group.
-    fn check_move(
+    /// Checks the paths of a move, charge or withdraw by `unit`, which may
+    /// act now, without changing anything. In order: every model named is
+    /// the unit's, not destroyed, and named once; some model ends somewhere
+    /// new; each path, with its climbs, is within its limit (the model's
+    /// Move, or 12 m for a charge); no path crosses an enemy base; every
+    /// moved model ends with its whole base on one level; the reach rules
+    /// of `mode` hold; then, at the final positions, every base is on the
+    /// battlefield, overlaps no other base, and the unit is in one group.
+    fn check_paths(
         &self,
         unit: UnitId,
         paths: &[(ModelIndex, Vec<Position>)],
+        mode: PathMode,
     ) -> Result<(), OrderError> {
         let battlefield = self
             .battlefield
@@ -1016,6 +1109,7 @@ impl Match {
         for &(model, _) in paths {
             let slot = listed
                 .get_mut(model as usize)
+                .filter(|_| moving.models[model as usize].health > 0)
                 .ok_or(OrderError::NoSuchModel(id(model)))?;
             if *slot {
                 return Err(OrderError::ModelListedTwice(id(model)));
@@ -1027,7 +1121,7 @@ impl Match {
         let start = |model: ModelIndex| {
             moving.models[model as usize]
                 .footprint()
-                .expect("a placed unit's models have positions")
+                .expect("a placed unit's surviving models have positions")
         };
         let moves_somewhere = paths.iter().any(|(model, points)| {
             points
@@ -1041,9 +1135,19 @@ impl Match {
         let terrain = battlefield.terrain();
         for (model, points) in paths {
             let from = start(*model);
-            let limit = i128::from(moving.models[*model as usize].profile.move_distance().0);
-            if path_cost(from.base, from.center, points, terrain) > limit {
-                return Err(OrderError::PathTooLong(id(*model)));
+            let cost = path_cost(from.base, from.center, points, terrain);
+            match mode {
+                PathMode::Charge(_) if cost > i128::from(CHARGE_MAX.0) => {
+                    return Err(OrderError::ChargeTooLong(id(*model)));
+                }
+                PathMode::Charge(_) => {}
+                PathMode::Move | PathMode::Withdraw => {
+                    let limit =
+                        i128::from(moving.models[*model as usize].profile.move_distance().0);
+                    if cost > limit {
+                        return Err(OrderError::PathTooLong(id(*model)));
+                    }
+                }
             }
         }
 
@@ -1064,36 +1168,76 @@ impl Match {
             }
         }
 
-        // Every model of the unit where it would end, in model order, on
-        // the one level its whole base stands on.
-        let mut finals: Vec<Footprint> =
-            (0..moving.models.len() as ModelIndex).map(start).collect();
+        // Every surviving model of the unit where it would end, in model
+        // order, on the one level its whole base stands on.
+        let mut finals: Vec<Option<Footprint>> =
+            moving.models.iter().map(Model::footprint).collect();
         for (model, points) in paths {
             if let Some(&end) = points.last() {
-                let last = &mut finals[*model as usize];
+                let last = finals[*model as usize]
+                    .as_mut()
+                    .expect("listed models survive");
                 last.center = end;
                 last.elevation = one_level(last.base, end, terrain)
                     .ok_or(OrderError::NotOnOneLevel(id(*model)))?;
             }
         }
         let moved: Vec<ModelIndex> = paths.iter().map(|&(model, _)| model).collect();
-        for &model in &moved {
-            for &(enemy, footprint) in &enemies {
-                if finals[model as usize].within(footprint, KEEP_AWAY) {
-                    return Err(OrderError::TooCloseToEnemy(id(model), enemy));
+        let final_of = |model: ModelIndex| finals[model as usize].expect("listed models survive");
+        match mode {
+            PathMode::Move => {
+                for &model in &moved {
+                    for &(enemy, footprint) in &enemies {
+                        if final_of(model).within(footprint, KEEP_AWAY) {
+                            return Err(OrderError::TooCloseToEnemy(id(model), enemy));
+                        }
+                    }
+                }
+            }
+            PathMode::Charge(target) => {
+                for &model in &moved {
+                    for &(enemy, footprint) in &enemies {
+                        if enemy.unit != target && final_of(model).within(footprint, REACH) {
+                            return Err(OrderError::TooCloseToEnemy(id(model), enemy));
+                        }
+                    }
+                }
+                let reaches = moved.iter().any(|&model| {
+                    enemies.iter().any(|&(enemy, footprint)| {
+                        enemy.unit == target && final_of(model).within(footprint, REACH)
+                    })
+                });
+                if !reaches {
+                    return Err(OrderError::ChargeOutOfReach(target));
+                }
+            }
+            PathMode::Withdraw => {
+                for (model, footprint) in finals.iter().enumerate() {
+                    let Some(footprint) = footprint else { continue };
+                    for &(enemy, other) in &enemies {
+                        if footprint.within(other, KEEP_AWAY) {
+                            return Err(OrderError::TooCloseToEnemy(
+                                id(model as ModelIndex),
+                                enemy,
+                            ));
+                        }
+                    }
                 }
             }
         }
 
         for &model in &moved {
-            if !battlefield.holds(finals[model as usize]) {
+            if !battlefield.holds(final_of(model)) {
                 return Err(OrderError::OffBattlefield(id(model)));
             }
         }
         for &model in &moved {
-            let footprint = finals[model as usize];
-            for (other, &standing) in finals.iter().enumerate() {
-                if other != model as usize && footprint.overlaps(standing) {
+            let footprint = final_of(model);
+            for (other, standing) in finals.iter().enumerate() {
+                if let Some(standing) = standing
+                    && other != model as usize
+                    && footprint.overlaps(*standing)
+                {
                     return Err(OrderError::Overlap(id(model), id(other as ModelIndex)));
                 }
             }
@@ -1103,7 +1247,8 @@ impl Match {
                 }
             }
         }
-        if !unit_is_spread_legally(&finals) {
+        let standing: Vec<Footprint> = finals.into_iter().flatten().collect();
+        if !unit_is_spread_legally(&standing) {
             return Err(OrderError::UnitSpread(unit));
         }
         Ok(())
@@ -1407,11 +1552,14 @@ impl Match {
         &mut self,
         unit: UnitId,
         action: Action,
-        _dice: &mut impl Dice,
+        dice: &mut impl Dice,
         events: &mut Vec<Event>,
     ) {
         match action {
             Action::Move { paths } => self.move_unit(unit, paths, events),
+            Action::Charge { target, paths } => self.charge(unit, target, paths, dice, events),
+            Action::Fight { target } => self.fight(unit, target, dice, events),
+            Action::Withdraw { paths } => self.withdraw(unit, paths, events),
         }
     }
 
@@ -1443,11 +1591,16 @@ impl Match {
         &mut self,
         unit: UnitId,
         action: Action,
-        _dice: &mut impl Dice,
+        dice: &mut impl Dice,
         events: &mut Vec<Event>,
     ) {
         let test_action = match action {
             Action::Move { paths } => return self.move_unit(unit, paths, events),
+            Action::Charge { target, paths } => {
+                return self.charge(unit, target, paths, dice, events);
+            }
+            Action::Fight { target } => return self.fight(unit, target, dice, events),
+            Action::Withdraw { paths } => return self.withdraw(unit, paths, events),
             Action::Test(test_action) => test_action,
         };
         self.units[unit.0 as usize].test_actions_taken += 1;

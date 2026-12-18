@@ -139,10 +139,21 @@ impl fmt::Display for InvalidStat {
 
 impl std::error::Error for InvalidStat {}
 
-/// A weapon's name and stat line.
+/// Whether a weapon is used in fights or for shooting (ADR 0018). A
+/// weapon is never both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum WeaponKind {
+    /// Used in fights (spec: `close-combat`).
+    Close,
+    /// Used for shooting.
+    Ranged,
+}
+
+/// A weapon's name, kind and stat line.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct WeaponProfile {
     name: String,
+    kind: WeaponKind,
     attacks: i32,
     accuracy: i32,
     power: i32,
@@ -151,8 +162,9 @@ pub struct WeaponProfile {
 }
 
 impl WeaponProfile {
-    /// A weapon, if every value is in range. Accuracy is the target number:
-    /// 3 means 3+.
+    /// A ranged weapon, if every value is in range. Accuracy is the target
+    /// number: 3 means 3+. Use [`WeaponProfile::with_kind`] for a
+    /// close-combat weapon; faction files always state the kind.
     pub fn new(
         name: impl Into<String>,
         attacks: i32,
@@ -163,6 +175,7 @@ impl WeaponProfile {
     ) -> Result<Self, InvalidStat> {
         Ok(Self {
             name: name.into(),
+            kind: WeaponKind::Ranged,
             attacks: Stat::Attacks.check(attacks)?,
             accuracy: Stat::Accuracy.check(accuracy)?,
             power: Stat::Power.check(power)?,
@@ -171,8 +184,18 @@ impl WeaponProfile {
         })
     }
 
+    /// This weapon with `kind` instead.
+    pub fn with_kind(self, kind: WeaponKind) -> Self {
+        Self { kind, ..self }
+    }
+
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// Whether the weapon is used in fights or for shooting.
+    pub fn kind(&self) -> WeaponKind {
+        self.kind
     }
 
     /// Attacks each model makes with this weapon.

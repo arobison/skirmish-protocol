@@ -4,7 +4,7 @@
 
 `add-movement` (approved, code PR #46) adds the 2-action budget, move paths (ADR 0017), the 1 m keep-away and the "moved this activation" flag. Attack resolution resolves one weapon against one unit. #37 (`add-mixed-unit-attacks`, not yet specced) will assign each hit to a model before its harm roll, so harm and save use that model's stats. This change adds close combat on top of both. See proposal.md and the delta specs.
 
-ADRs this design relies on: 0003, 0004, 0005, 0007, 0011, 0014, 0016, 0017. It adds ADR 0018 (weapon kinds, one reach distance).
+ADRs this design relies on: 0003, 0004, 0005, 0007, 0011, 0014, 0016, 0017, 0022 (attacks one at a time). It adds ADR 0018 (weapon kinds, one reach distance).
 
 ## Goals / Non-Goals
 
@@ -36,10 +36,15 @@ ADRs this design relies on: 0003, 0004, 0005, 0007, 0011, 0014, 0016, 0017. It a
 ### Fight resolution
 
 - Strikers are the models within reach of any opposing model, in unit order, each with its first close-combat weapon. Each striker's attacks are one attack-resolution call, so the roll log keeps the per-striker order.
-- Hit allocation: the nearest opposing model not destroyed when the hit is assigned, ties by unit order. It plugs into #37's per-hit assignment, with "nearest to the striker, no sight" in place of "nearest visible". The moment a hit is assigned (before harm, per #37) follows #37.
+- Hit allocation uses ADR 0022's one-attack-at-a-time sequence: the fight passes every opposing model within reach as equally visible, so the pick falls to nearest, then least Health left, then unit order. Later attacks see earlier casualties. Tie-break chosen by Austin on 2026-12-18 to match shooting.
 - Strike back: after all strikes, recompute the defender's strikers among surviving models and resolve them against the attacker the same way. The defender's `Activation` state is not touched.
 - No cover or high ground: the fight passes `false` for both.
 - Alternative considered: one attack call per unit with a single weapon profile. Rejected: mixed units carry different close-combat weapons.
+
+### Casualties and unit spread
+
+- A model at 0 Health has no footprint: it blocks nothing, counts for nothing and is skipped by spread checks. Casualties may split a unit (Austin, 2026-12-18); every move, charge or withdraw still checks spread on the unit's surviving models at the end, so the unit's next one must rejoin it.
+- Alternatives: remove models cut off from the largest group (hidden extra losses); let splits stand for good (units scatter).
 
 ### Data
 
@@ -53,4 +58,4 @@ ADRs this design relies on: 0003, 0004, 0005, 0007, 0011, 0014, 0016, 0017. It a
 
 ## Open Questions
 
-- Whether a hit assigned to a model destroyed earlier in the same fight moves to the next nearest model. #37 decides this for every attack; this change follows it.
+None. ADR 0022 settled that each attack picks its model after the previous one is resolved.

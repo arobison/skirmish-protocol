@@ -242,7 +242,7 @@ fn through_a_friendly_model() {
 
 #[test]
 fn through_an_enemy_model() {
-    let mut game = standing(&[unit(A, 60, &[(100, 100)]), unit(B, 60, &[(120, 100)])]);
+    let mut game = standing(&[unit(A, 60, &[(100, 100)]), unit(B, 60, &[(130, 100)])]);
     let err = rejected(&mut game, move_order(A, 0, &[(0, &[(160, 100)])]));
     assert_eq!(err, OrderError::CrossesEnemy(model(0, 0), model(1, 0)));
     let shown = err.to_string();
@@ -251,7 +251,7 @@ fn through_an_enemy_model() {
 
 #[test]
 fn around_an_enemy_model() {
-    let mut game = standing(&[unit(A, 80, &[(100, 100)]), unit(B, 60, &[(120, 100)])]);
+    let mut game = standing(&[unit(A, 80, &[(100, 100)]), unit(B, 60, &[(130, 100)])]);
     ok(
         &mut game,
         move_order(A, 0, &[(0, &[(100, 110), (160, 110)])]),
