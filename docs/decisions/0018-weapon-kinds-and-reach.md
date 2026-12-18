@@ -1,6 +1,6 @@
 # 0018. Weapons are close-combat or ranged, and reach is one 1 m distance
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-18
 - Decided by: Austin (charge, fight and withdraw rules chosen in explore on 2026-12-17 PT; merging the `add-close-combat` spec PR accepts it, per ADR 0008)
 - Source: `add-close-combat` design.md

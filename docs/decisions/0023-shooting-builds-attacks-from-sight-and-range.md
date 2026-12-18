@@ -1,6 +1,6 @@
 # 0023. Shooting builds each attack from per-model sight and range
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-18
 - Decided by: Austin (one target unit, all ranged weapons, no shooting in or into combat, once per activation chosen in explore on 2026-12-18; merging the `add-shooting` spec PR accepts it, per ADR 0008)
 - Source: `add-shooting` design.md

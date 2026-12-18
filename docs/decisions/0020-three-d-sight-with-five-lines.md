@@ -1,6 +1,6 @@
 # 0020. Decide sight in 3D along five lines, with exact integer geometry
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-18
 - Decided by: Austin (full 3D, five sight points, all models block, terrain-only cover chosen in explore on 2026-12-18; merging the `add-line-of-sight` spec PR accepts it, per ADR 0008)
 - Source: `add-line-of-sight` design.md

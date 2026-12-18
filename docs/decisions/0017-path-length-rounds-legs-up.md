@@ -1,6 +1,6 @@
 # 0017. Measure a path's length by rounding each straight leg up to a tenth of a meter
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-18
 - Decided by: Austin (paths with bends chosen in explore on 2026-12-17 PT; merging the `add-movement` spec PR accepts it, per ADR 0008)
 - Amends: 0016, for path length only

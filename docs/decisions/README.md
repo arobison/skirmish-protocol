@@ -35,10 +35,17 @@ If an ADR's rule can be checked by a machine, add a fitness check to CI and name
 | [0011](0011-orders-in-events-out.md) | Change match state only through validated orders | Accepted | Review, random-order property test |
 | [0012](0012-auto-build-stops-and-asks.md) | Auto-build stops and asks on judgment calls | Accepted | Auto-build prompts, review |
 | [0013](0013-review-guardrails-in-ci.md) | Enforce review guardrails in CI: tiers, spec size, scenario tests, judges, pre-review, stale alarm, metrics | Accepted | `process-checks.yml`, `judge-check.yml`, `process-report.yml` |
+| [0014](0014-faction-data-in-toml.md) | Write faction data in TOML and parse it outside the rules crate | Accepted | `scripts/fitness/rules-crate-purity.sh`, review |
 | [0015](0015-auto-merge-clean-code-prs.md) | Auto-merge clean code PRs through an OpenSpec lifecycle action | Accepted | `openspec/config.yaml`, auto-build tool lists, required checks on `main` |
-| [0018](0018-weapon-kinds-and-reach.md) | Weapons are close-combat or ranged; reach is one 1 m distance | Proposed | Scenario tests in `add-close-combat` |
+| [0016](0016-positions-and-distances.md) | Measure positions and distances in tenths of a meter, edge to edge, with exact integer checks | Accepted | `scripts/fitness/rules-crate-purity.sh`, review |
+| [0017](0017-path-length-rounds-legs-up.md) | Round each straight leg of a path up to a tenth of a meter | Accepted | Path-length scenario tests |
+| [0018](0018-weapon-kinds-and-reach.md) | Weapons are close-combat or ranged; reach is one 1 m distance | Accepted | Scenario tests in `add-close-combat` |
 | [0019](0019-add-only-test-setup-edits.md) | Add-only setup edits to approved scenario tests pass the judge (amends 0013) | Accepted | `scripts/checks/lib.js`, `judge-check.yml` |
+| [0020](0020-three-d-sight-with-five-lines.md) | Decide sight in 3D along five lines, with exact integer geometry | Accepted | `scripts/fitness/rules-crate-purity.sh`, review |
+| [0021](0021-three-d-distance-and-per-leg-climbs.md) | Measure distances between bases in 3D; count one climb per path leg (amends 0016) | Accepted | `scripts/fitness/rules-crate-purity.sh`, review |
 | [0021](0021-threejs-client-html-hud.md) | Browser client is TypeScript with three.js; HUD in HTML; rules only through one wasm-bindgen crate (amends 0002) | Proposed | Review |
 | [0022](0022-auto-merge-when-checks-already-passed.md) | Auto-merge a clean code PR even when its checks already passed | Accepted | `openspec/config.yaml`, required checks on `main` |
+| [0022](0022-attacks-one-at-a-time-against-a-picked-model.md) | Resolve attacks one at a time against a target model picked before the hit roll | Accepted | Scenario tests in `attack-resolution` |
+| [0023](0023-shooting-builds-attacks-from-sight-and-range.md) | Shooting builds each attack from per-model sight and range | Accepted | Shooting scenario tests |
 | [0024](0024-host-on-cloudflare-workers.md) | Host the page and match server on one Cloudflare Worker; a Durable Object per match; WebSockets; free plan only | Proposed | `.github/workflows/deploy.yml`, review |
 | [0025](0025-browser-client-layout-and-tests.md) | Browser client in `web/`, a JSON snapshot bridge with generated types, client scenarios tested in Vitest | Proposed | Review; `scripts/checks` once the tooling PR lands |

@@ -1,6 +1,6 @@
 # 0022. Resolve attacks one at a time against a target model picked before the hit roll
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-18
 - Decided by: Austin (one attack at a time, most-visible-first and the least-Health tie-break chosen in explore on 2026-12-18; merging the `add-mixed-unit-attacks` spec PR accepts it, per ADR 0008)
 - Source: `add-mixed-unit-attacks` design.md
