@@ -4,13 +4,13 @@
 
 The page shows a battlefield, and #69 lets players give orders on it, but nobody can start a real match or tell who won. The armies are placed by a stand-in layout, every match uses the same dice seed, and the round, the turn, the scores and the result exist only inside the rules. This change wraps the board in a match: pick factions, see the first-player roll, deploy by hand, follow the round, turn and scores, and see who won and why.
 
-Pillars served: 3 (learn it in one match: the page shows who holds each objective and why the match ended) and 5 (a match fits in one sitting: one-click deployment and a fixed 5 rounds).
+Pillars served: 3 (learn it in one match: the page shows who holds each objective and why the match ended) and 5 (a match fits in one sitting: click-to-place deployment and a fixed 5 rounds).
 
 ## What Changes
 
 - A setup screen: each player picks a starter faction, mirrors allowed, then Start. Every new match gets a new dice seed.
 - The first-player roll on screen: both dice, every re-roll after a tie, and who places first.
-- Deployment by hand, replacing the stand-in auto-placement: deployment zones drawn while players deploy; the player whose placement it is picks one of their unplaced units, clicks a spot, sees the unit in formation as a preview (marked refused, with the reason, if the rules would refuse it), and confirms.
+- Deployment by hand, replacing the stand-in auto-placement: deployment zones drawn while players deploy; the player whose placement it is picks one of their unplaced units, clicks a spot, sees the unit in formation as a preview (marked refused, with the reason, if the rules would refuse it), can move single models of the preview by clicking one and then a spot, and confirms.
 - A match bar: round out of round count, whose turn or placement it is, and both scores.
 - Live objective control: each objective shows who would control it if the round ended now, with both model counts. Scoring still happens only at round end.
 - A round summary after each scored round: who controlled each objective and what each player scored.
@@ -21,7 +21,7 @@ Out of scope:
 
 - Orders in a round: activating, moving, shooting, charging, fighting, End activation, Pass (#69).
 - Online play by link (#15), playing against the AI (#18), a server-held seed (#14).
-- Undoing a confirmed placement (the rules make placement final), turning a formation, moving single models before confirming.
+- Undoing a confirmed placement (the rules make placement final), turning a formation, dragging models.
 - Choosing the map or the round count; there is one map, and 5 rounds is the rules' default.
 - Odds and the roll log (#17); conceding or restarting mid-match (reloading the page starts over).
 

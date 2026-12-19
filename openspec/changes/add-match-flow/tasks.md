@@ -18,7 +18,8 @@ Builds after `add-order-input` (#69): uses its `MatchSession`, `applyOrder`, `ch
 - [ ] 3.1 Draw zones while deploying; verify with "Zones while deploying" and "Zones gone after deployment"
 - [ ] 3.2 Deploy panel and unit pick; verify with "First placement", "Placed unit leaves the list" and "Pick the third unit"
 - [ ] 3.3 `formation.ts` and the click preview; verify with "Five-model row", "Seven models make two rows", "Player B's front row faces south" and "Clicking again moves the preview"
-- [ ] 3.4 Refused preview, Place/Enter and Escape; verify with "Front row over the zone line", "Preview on a crate", "Valid preview", "Confirm a valid preview", "Confirm with no preview", "Confirm a refused preview" and "Cancel a preview"
+- [ ] 3.4 Move single previewed models; verify with "Nudge one model off a crate", "Nudged preview is checked again" and "New spot resets nudged models"
+- [ ] 3.5 Refused preview, Place/Enter and Escape; verify with "Front row over the zone line", "Preview on a crate", "Valid preview", "Confirm a valid preview", "Confirm with no preview", "Confirm a refused preview" and "Cancel a preview"
 
 ## 4. During and after the match
 

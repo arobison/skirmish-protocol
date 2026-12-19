@@ -33,6 +33,7 @@ ADRs this design relies on: 0005 (seeded dice), 0006 (local hot-seat may run the
 
 - `web/src/formation.ts`, pure: given the click point, the unit's bases (tenths) and which way is "toward the enemy" (+y for A, -y for B, from the zones in the snapshot), returns one position per model in model order. Gap = widest base, capped at the 2 m spread distance (from the snapshot's constants, not a TS literal). Rows of up to 5; row 1 nearest the enemy; each row centered on the click x; the block centered on the click y; centers rounded to whole tenths away from the block center so rounding never shrinks a gap.
 - The preview calls `checkOrder(Place { player, unit, positions })` on every click; a rejection marks the preview refused and shows the rules' message as is. Place/Enter calls `MatchStore.apply` with the same order only when the last check accepted it.
+- Nudging: the preview keeps one position per model plus a picked model index. A click on a preview mesh picks that model; the next table click replaces only its position (straight replacement, no path) and re-runs `checkOrder`. A table click with no model picked re-centers the whole formation and drops all nudges. Click-then-click, not drag, so it matches #69's single-model move planning and leaves the drag-to-orbit camera untouched (no battlefield-view change).
 - Clicks during deployment go to the table raycast (ADR 0025 picking); a click that hits a model or terrain uses the table point under it. Model selection still works with the panel.
 
 ### Screens (HTML HUD, ADR 0021)

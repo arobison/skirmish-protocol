@@ -109,9 +109,27 @@ During deployment, clicking the table SHALL show the picked unit as a preview ce
 - **THEN** the first 5 models are previewed at y 38 and the other 2 at y 40
 
 #### Scenario: Clicking again moves the preview
-- **GIVEN** a preview centered on (30, 5)
+- **GIVEN** a preview centered on (30, 5) and no previewed model picked
 - **WHEN** the player clicks the table at (20, 5)
 - **THEN** the preview is centered on (20, 5) and nothing is placed
+
+### Requirement: One previewed model can be moved on its own
+During deployment, clicking a previewed model and then a spot on the table SHALL move only that model of the preview to that spot, without placing the unit. Why: a formation that clips a terrain piece or the zone line can be fixed model by model, and where single models stand decides early sight lines (pillar 2). It works like placing one model on its own when planning a move (spec: order-input).
+
+#### Scenario: Nudge one model off a crate
+- **GIVEN** a preview of 5 models with 1 m bases at (26, 5), (28, 5), (30, 5), (32, 5) and (34, 5), the last one marked refused because it stands on a crate
+- **WHEN** the player clicks the model previewed at (34, 5) and then clicks (35, 2)
+- **THEN** that model is previewed at (35, 2), the other four stay where they were, and nothing is placed
+
+#### Scenario: Nudged preview is checked again
+- **GIVEN** a preview marked refused only because one model stands on a crate
+- **WHEN** the player moves that model off the crate to a spot inside the zone
+- **THEN** the preview is no longer marked refused
+
+#### Scenario: New spot resets nudged models
+- **GIVEN** a preview centered on (30, 5) in which one model was moved on its own
+- **WHEN** the player clicks the table at (20, 5) with no previewed model picked
+- **THEN** every model of the unit is previewed in formation centered on (20, 5)
 
 ### Requirement: A preview the rules would refuse is marked
 A preview that the rules would refuse as a placement SHALL be marked as refused and show the reason the rules give.
