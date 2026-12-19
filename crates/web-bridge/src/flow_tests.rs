@@ -8,7 +8,7 @@
 //! scripted dice. Positions are in tenths of a meter.
 
 use rules::army::{Army, ModelProfile, UnitProfile, WeaponProfile};
-use rules::battlefield::{Battlefield, Objective, Position, Tenths, Zone};
+use rules::battlefield::{Battlefield, Objective, Position, Tenths, TerrainPiece, Zone};
 use rules::dice::Dice;
 use rules::turn::Player;
 
@@ -529,4 +529,94 @@ fn load_files_lists_every_problem() {
         problems.iter().any(|p| p.file == "broken.toml"),
         "{problems:?}"
     );
+}
+
+/// A session in deployment, player A placing first: player A's units of
+/// `a` models each (1 m bases), then one model for player B, on [`field`]
+/// with a crate from (12, 4) to (14, 8) in player A's zone.
+fn deploying(a: &[usize]) -> MatchSession {
+    let crate_piece = TerrainPiece::new(
+        "Crate",
+        vec![
+            Position::new(120, 40),
+            Position::new(140, 40),
+            Position::new(140, 80),
+            Position::new(120, 80),
+        ],
+        Tenths(10),
+    )
+    .unwrap();
+    let trooper = army(1).units()[0].models()[0].clone();
+    let units = a
+        .iter()
+        .map(|&n| UnitProfile::new(format!("Squad of {n}"), vec![trooper.clone(); n]).unwrap())
+        .collect();
+    let (game, events) = Match::from_armies(
+        MatchSettings::default(),
+        &field().with_terrain(vec![crate_piece]).unwrap(),
+        &Army::new("Test", units).unwrap(),
+        &army(1),
+        &mut Script(vec![6, 1]),
+    )
+    .unwrap();
+    let mut session = MatchSession::of(game, 7);
+    session.record(&events);
+    session
+}
+
+fn place(unit: u32, at: &[(i32, i32)]) -> OrderJson {
+    OrderJson::Place {
+        player: Owner::A,
+        unit,
+        positions: at.iter().map(|&(x, y)| Point { x, y }).collect(),
+    }
+}
+
+#[test]
+fn a_formation_over_the_zone_line_is_refused() {
+    // Seven models clicked at (30, 9): the front row at y 10 m crosses
+    // player A's zone line (page: "Front row over the zone line").
+    let session = deploying(&[7]);
+    let front = [(260, 100), (280, 100), (300, 100), (320, 100), (340, 100)];
+    let at: Vec<_> = front.into_iter().chain([(290, 80), (310, 80)]).collect();
+    let check = session.check(place(0, &at));
+    assert!(!check.ok);
+    let reason = check.reason.unwrap();
+    assert!(
+        reason.contains("model") && reason.contains("outside the deployment zone"),
+        "{reason}"
+    );
+}
+
+#[test]
+fn a_model_on_a_crate_is_refused() {
+    // Page: "Preview on a crate".
+    let session = deploying(&[1]);
+    let reason = session.check(place(0, &[(130, 60)])).reason.unwrap();
+    assert!(
+        reason.contains("unit 0 model 0") && reason.contains("over terrain"),
+        "{reason}"
+    );
+}
+
+#[test]
+fn a_formation_inside_the_zone_is_accepted_and_placed() {
+    // Page: "Valid preview" and "Confirm a valid preview".
+    let mut session = deploying(&[5]);
+    let at = [(260, 50), (280, 50), (300, 50), (320, 50), (340, 50)];
+    assert!(session.check(place(0, &at)).ok);
+    assert!(matches!(
+        session.apply(place(0, &at)),
+        OrderResult::Accepted { .. }
+    ));
+    let s = session.snapshot();
+    assert_eq!(s.placing, Some(Owner::B));
+    let placed: Vec<_> = s
+        .models
+        .iter()
+        .filter(|m| m.unit == 0)
+        .map(|m| m.at)
+        .collect();
+    let expected: Vec<_> = at.iter().map(|&(x, y)| Some(Point { x, y })).collect();
+    assert_eq!(placed, expected);
 }

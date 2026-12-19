@@ -150,15 +150,159 @@ body,
   margin: 0 0 6px;
 }
 
-.turn-bar {
+/* The match bar and the turn bar stack at the top center (add-match-flow). */
+.top {
   position: absolute;
   top: 12px;
   left: 50%;
   transform: translateX(-50%);
   max-width: 44%;
   display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.turn-bar {
+  display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.match-bar,
+.roll-banner,
+.deploy-panel,
+.round-summary {
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: rgba(30, 34, 40, 0.92);
+  border: 1px solid #444;
+}
+
+.match-bar {
+  display: flex;
+  gap: 14px;
+  white-space: nowrap;
+}
+
+.match-bar .round {
+  font-weight: 600;
+}
+
+.match-bar .score[data-player='A'] {
+  color: #6fa3ec;
+}
+
+.match-bar .score[data-player='B'] {
+  color: #ec806f;
+}
+
+.roll-banner h2,
+.deploy-panel h2,
+.round-summary h2 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+
+.roll-banner ul,
+.deploy-panel ul,
+.round-summary ul {
+  margin: 0 0 6px;
+  padding-left: 18px;
+}
+
+.roll-banner p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.deploy-panel ul.unplaced {
+  list-style: none;
+  padding: 0;
+}
+
+.deploy-panel .hint {
+  color: #aaa;
+  font-size: 12px;
+  margin: 0 0 6px;
+}
+
+.deploy-panel .refused {
+  color: #ffb020;
+  margin: 0 0 6px;
+}
+
+.setup button,
+.setup select,
+.end-screen button,
+.deploy-panel button,
+.round-summary button {
+  font: inherit;
+  padding: 5px 10px;
+  margin: 0 6px 6px 0;
+  border-radius: 4px;
+  border: 1px solid #555;
+  background: #2a2f36;
+  color: inherit;
+  cursor: pointer;
+}
+
+.deploy-panel button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.deploy-panel button[aria-pressed='true'] {
+  border-color: #9be7ff;
+}
+
+.setup,
+.end-screen {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+}
+
+.setup label {
+  display: block;
+  margin: 0 0 8px;
+}
+
+.round-summary {
+  position: absolute;
+  bottom: 36px;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 260px;
+}
+
+/* Objective labels float over their posts (CSS2DRenderer). */
+.labels {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+.objective-label {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(20, 22, 26, 0.85);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.objective-label[data-controller='A'] {
+  color: #6fa3ec;
+}
+
+.objective-label[data-controller='B'] {
+  color: #ec806f;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 .turn-bar p {
