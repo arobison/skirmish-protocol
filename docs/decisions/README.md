@@ -49,3 +49,4 @@ If an ADR's rule can be checked by a machine, add a fitness check to CI and name
 | [0023](0023-shooting-builds-attacks-from-sight-and-range.md) | Shooting builds each attack from per-model sight and range | Accepted | Shooting scenario tests |
 | [0024](0024-host-on-cloudflare-workers.md) | Host the page and match server on one Cloudflare Worker; a Durable Object per match; WebSockets; free plan only | Proposed | `.github/workflows/deploy.yml`, review |
 | [0025](0025-browser-client-layout-and-tests.md) | Browser client in `web/`, a JSON snapshot bridge with generated types, client scenarios tested in Vitest | Proposed | Review; `scripts/checks` once the tooling PR lands |
+| [0026](0026-orders-cross-the-bridge-and-previews-ask-the-rules.md) | Orders cross the bridge as JSON; plan previews come only from read-only rules queries | Proposed | Review, bridge tests |
