@@ -19,6 +19,22 @@ export function pickModel(view: BattlefieldView, camera: Camera, ndc: { x: numbe
   return data?.kind === 'model' && data.key ? data.key : null;
 }
 
+/**
+ * The spot of the table or a terrain piece a click at `ndc` lands on, in
+ * tenths of a meter on the battlefield, or null if it lands on a model or
+ * nothing. Only the click's place is rounded to tenths; the rules decide
+ * what a path to it costs.
+ */
+export function pickPoint(view: BattlefieldView, camera: Camera, ndc: { x: number; y: number }): { x: number; y: number } | null {
+  const raycaster = new Raycaster();
+  raycaster.setFromCamera(new Vector2(ndc.x, ndc.y), camera);
+  const [first] = raycaster.intersectObjects(view.pickables, false);
+  const kind = (first?.object.userData as { kind?: string } | undefined)?.kind;
+  if (!first || (kind !== 'table' && kind !== 'terrain')) return null;
+  // Three.js x and -z are the rules' x and y (scene.ts).
+  return { x: Math.round(first.point.x * 10), y: Math.round(-first.point.z * 10) };
+}
+
 /** Tracks one press: a click unless the pointer moves past the threshold. */
 export class PressTracker {
   private start: { x: number; y: number } | null = null;

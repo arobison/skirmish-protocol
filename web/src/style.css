@@ -117,6 +117,100 @@ body,
   font-size: 18px;
 }
 
+/* The panel and the order controls stack on the right (add-order-input). */
+.side {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 348px;
+  max-height: calc(100% - 24px);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.side .panel {
+  position: static;
+  width: auto;
+  max-height: none;
+  overflow: visible;
+}
+
+.unit-orders,
+.turn-bar {
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: rgba(30, 34, 40, 0.92);
+  border: 1px solid #444;
+}
+
+.unit-orders p,
+.turn-bar p {
+  margin: 0 0 6px;
+}
+
+.turn-bar {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 44%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.turn-bar p {
+  margin: 0;
+}
+
+.unit-orders button,
+.turn-bar button {
+  font: inherit;
+  padding: 5px 10px;
+  margin: 0 6px 6px 0;
+  border-radius: 4px;
+  border: 1px solid #555;
+  background: #2a2f36;
+  color: inherit;
+  cursor: pointer;
+}
+
+.turn-bar button {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.unit-orders button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.unit-orders button[aria-pressed='true'] {
+  border-color: #9be7ff;
+}
+
+.order-title {
+  font-weight: 600;
+}
+
+.plan {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid #444;
+}
+
+.plan-help {
+  color: #aaa;
+  font-size: 12px;
+}
+
+.plan-refused,
+.plan.refused .plan-cost {
+  color: #ffb020;
+}
+
 /* The game's name and build, for playtest reports (add-hosted-build). */
 .build-tag {
   position: fixed;

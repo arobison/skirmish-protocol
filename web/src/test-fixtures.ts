@@ -30,11 +30,23 @@ export function model(unit: number, index: number, over: Partial<ModelView> = {}
 }
 
 export function unit(id: number, name: string, owner: Owner, over: Partial<UnitView> = {}): UnitView {
-  return { id, name, owner, startingModels: 1, modelsLeft: 1, ...over };
+  return { id, name, owner, startingModels: 1, modelsLeft: 1, activatedThisRound: false, hasMoved: false, ...over };
 }
 
 export function snapshot(over: Partial<Snapshot> = {}): Snapshot {
-  return { width: 600, depth: 440, terrain: [], objectives: [], units: [], models: [], ...over };
+  return {
+    width: 600,
+    depth: 440,
+    terrain: [],
+    objectives: [],
+    units: [],
+    models: [],
+    turn: 'A',
+    activeUnit: null,
+    actionsLeft: null,
+    eligibleUnits: [],
+    ...over,
+  };
 }
 
 /** A unit of `count` models in a row along x, at `y` tenths. */

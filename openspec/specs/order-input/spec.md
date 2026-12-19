@@ -1,8 +1,10 @@
+# order-input Specification
+
 ## Purpose
 
 Describes how a player gives orders on the browser page: which units they can order, how a move, charge, shoot, fight or withdrawal is planned and previewed, how it is confirmed or cancelled, and what the page shows afterward. The rules decide whether an order is accepted and what it does; the page only plans, previews and reports.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Order controls are shown only for a unit that can act now
 While a model is selected, the page SHALL show the order controls only if its unit belongs to the player whose turn it is and the rules let that unit act now. Why: the page is played hot-seat, so the controls follow the turn, never one fixed player.
@@ -58,13 +60,36 @@ While a move is being planned, clicking a spot on the table or a terrain piece S
 - **WHEN** the player clicks (12, 8)
 - **THEN** the plan ends the selected model at (12, 8) and keeps no part of the earlier plan
 
-### Requirement: Shift-click adds a bend to a planned path
-While a move is being planned, a click with Shift held SHALL add a bend point to every planned path, at the same offset for each model, before the spot clicked next. Why: paths with bends go around terrain and enemies (spec: movement).
+### Requirement: Shift-click extends a planned path
+While a move is being planned, a click with Shift held SHALL make the spot planned so far a bend and the clicked spot the new end, for every model at its offset; with nothing planned yet, it plans the clicked spot as the end. Why: paths with bends go around terrain and enemies (spec: movement), and every spot the player Shift-clicks can be confirmed as it stands.
 
 #### Scenario: Move around a block
 - **GIVEN** the selected model at (10, 5) and Move chosen
-- **WHEN** the player Shift-clicks (14, 5) and then clicks (14, 9)
+- **WHEN** the player Shift-clicks (14, 5) and then Shift-clicks (14, 9)
 - **THEN** the selected model's planned path runs (10, 5) to (14, 5) to (14, 9), 8 m long
+
+#### Scenario: Every Shift-click is a possible end
+- **GIVEN** the selected model at (10, 5) with Move 6, and Move chosen
+- **WHEN** the player Shift-clicks (14, 5)
+- **THEN** the plan ends the selected model at (14, 5), 4 m away, and Confirm can be used
+
+#### Scenario: Plain click after Shift-clicks starts over
+- **GIVEN** a planned path (10, 5) to (14, 5) to (14, 9)
+- **WHEN** the player clicks (12, 8) without Shift
+- **THEN** the plan ends the selected model at (12, 8) with a straight path and no bends
+
+### Requirement: Backspace takes back the last segment of a planned path
+While a move, charge or withdrawal is being planned, pressing Backspace or the Undo segment control SHALL remove the last segment of the unit's path, making its last bend the end again, or leaving nothing planned when there was no bend. Why: a last leg that runs too far is fixed without replanning the whole path.
+
+#### Scenario: Take back a leg that ran too far
+- **GIVEN** a planned path (10, 5) to (14, 5) to (14, 9.5) for a model with Move 8, refused as longer than Move
+- **WHEN** the player presses Backspace
+- **THEN** the plan ends the selected model at (14, 5), 4 m away, and Confirm can be used
+
+#### Scenario: Take back the only segment
+- **GIVEN** a planned path (10, 5) to (14, 5) with no bends
+- **WHEN** the player presses the Undo segment control
+- **THEN** nothing is planned, no path is drawn and Move is still chosen
 
 ### Requirement: One model can be placed on its own before confirming
 While a move is being planned, clicking a model of the moving unit and then a spot SHALL re-plan only that model, with a straight path from where it stands to that spot. Why: where single models end decides who is seen and who reaches combat (pillar 1), and it fixes a formation that one base blocks.

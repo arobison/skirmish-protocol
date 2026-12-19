@@ -9,7 +9,7 @@ Pillars served: 1 (every activation is a real choice: the player places models a
 ## What Changes
 
 - Order controls (Move, Charge, Shoot, Fight, Withdraw, End activation, Pass) for the selected unit when its owner's turn lets it act. Only actions the rules allow now can be used. Hot-seat: the controls follow whose turn it is.
-- Moves, charges and withdrawals: click a spot and the unit goes there in formation; Shift-click adds a bend; click one model then a spot to place it alone. The preview draws each path and end base and shows Move used, climbs counted.
+- Moves, charges and withdrawals: click a spot and the unit goes there in formation; Shift-click extends the path, each Shift-clicked spot a possible end; Backspace takes back the last segment; click one model then a spot to place it alone. The preview draws each path and end base and shows Move used, climbs counted.
 - Charges pick their target first, then their paths, and show the 2-dice total needed.
 - Shoot and Fight mark the enemy units the rules allow as targets; click one to target it.
 - Every plan is checked by the rules as it changes. A refused plan shows the rules' reason and cannot be confirmed. Nothing happens until Confirm or Enter; Escape cancels.

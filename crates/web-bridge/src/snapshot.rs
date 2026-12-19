@@ -8,7 +8,7 @@
 use rules::army::{WeaponKind, WeaponProfile};
 use rules::battlefield::{CONTROL_RANGE, Position};
 use rules::turn::{Match, Model, Player, Unit};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// What `startMatch` returns: the match's snapshot, or every problem that
 /// stopped it from starting.
@@ -43,7 +43,7 @@ impl From<content::Problem> for LoadProblem {
 }
 
 /// A point on the battlefield, in tenths of a meter.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Point {
     pub x: i32,
@@ -57,7 +57,7 @@ impl From<Position> for Point {
 }
 
 /// A player, as the page names them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub enum Owner {
     A,
@@ -87,6 +87,14 @@ pub struct Snapshot {
     pub units: Vec<UnitView>,
     /// Every model of every unit, destroyed ones included, in unit order.
     pub models: Vec<ModelView>,
+    /// Whose turn it is, or `null` during deployment and after the match.
+    pub turn: Option<Owner>,
+    /// The unit whose activation is in progress, if any.
+    pub active_unit: Option<u32>,
+    /// How many actions the activation in progress has left, if any.
+    pub actions_left: Option<u32>,
+    /// The units the player whose turn it is could activate now.
+    pub eligible_units: Vec<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -121,6 +129,11 @@ pub struct UnitView {
     pub starting_models: u32,
     /// How many of them are still on the battlefield.
     pub models_left: u32,
+    /// Whether the unit has activated this round.
+    pub activated_this_round: bool,
+    /// Whether the unit has taken a move action in its activation in
+    /// progress.
+    pub has_moved: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -215,6 +228,8 @@ impl Snapshot {
                 owner: u.owner().into(),
                 starting_models: u.models().len() as u32,
                 models_left: u.models().iter().filter(|m| on_battlefield(u, m)).count() as u32,
+                activated_this_round: u.activated_this_round(),
+                has_moved: game.has_moved_this_activation(u.id()),
             })
             .collect();
         let models = game
@@ -265,6 +280,13 @@ impl Snapshot {
                 .collect(),
             units,
             models,
+            turn: game.turn().map(Owner::from),
+            active_unit: game.active_unit().map(|u| u.0),
+            actions_left: game.actions_left_in_activation().map(u32::from),
+            eligible_units: game
+                .turn()
+                .map(|p| game.eligible_units(p).into_iter().map(|u| u.0).collect())
+                .unwrap_or_default(),
         }
     }
 }

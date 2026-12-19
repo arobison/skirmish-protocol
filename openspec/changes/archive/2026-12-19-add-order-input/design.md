@@ -58,4 +58,4 @@ ADRs this design relies on: 0003 (pure rules crate), 0004, 0005, 0011 (orders in
 
 ## Open Questions
 
-None. Defaults chosen and open to review: anchor = the selected model; Shift-click adds bends; result line only (no log).
+None. Defaults chosen and open to review: anchor = the selected model; each Shift-click is a possible end and turns the previous end into a bend; result line only (no log).
