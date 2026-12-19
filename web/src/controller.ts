@@ -46,6 +46,7 @@ export interface OrderRouting {
   clickSpot(spot: { x: number; y: number }, shift: boolean): void;
   /** Drops the plan; returns whether there was one. */
   cancel(): boolean;
+  undoSegment(): boolean;
   confirm(): boolean;
 }
 
@@ -134,6 +135,7 @@ export class ViewController {
       // Escape drops a plan first; with none, it clears the selection.
       if (!this.options.orders?.cancel()) this.select(null);
     } else if (key === 'Enter') this.options.orders?.confirm();
+    else if (key === 'Backspace') this.options.orders?.undoSegment();
   }
 
   /** Call when the canvas changes shape: the camera's aspect has changed. */

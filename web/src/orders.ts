@@ -18,6 +18,7 @@ import {
   placesPaths,
   planOrder,
   planPaths,
+  undoSegment,
   startPlan,
 } from './plan';
 import { describeEvents, unitName } from './result-line';
@@ -225,6 +226,22 @@ export class OrderInput {
     this.update();
   }
 
+  /** Whether the plan has a segment to take back. */
+  get canUndoSegment(): boolean {
+    const plan = this.plan;
+    return plan !== null && placesPaths(plan) && plan.end !== null;
+  }
+
+  /** Takes back the last segment of the planned path. Returns whether there was one. */
+  undoSegment(): boolean {
+    const plan = this.plan;
+    if (!plan || !this.canUndoSegment) return false;
+    this.message = null;
+    this.plan = undoSegment(plan);
+    this.update();
+    return true;
+  }
+
   /** Asks the rules about the plan as it stands, then redraws. */
   private update(): void {
     const plan = this.plan;
@@ -394,6 +411,13 @@ export class OrderInput {
       for (const line of this.planLines()) plan.append(p(line.text, line.className));
       const confirm = button('Confirm (Enter)', 'Give this order', () => this.confirm(), { plan: 'confirm' });
       confirm.disabled = !this.canConfirm;
+      if (placesPaths(this.plan)) {
+        const undo = button('Undo segment (Backspace)', 'Take back the last segment of the path', () => this.undoSegment(), {
+          plan: 'undo-segment',
+        });
+        undo.disabled = !this.canUndoSegment;
+        plan.append(undo);
+      }
       plan.append(confirm, button('Cancel (Esc)', 'Drop this plan', () => this.cancel(), { plan: 'cancel' }));
       section.append(plan);
     }

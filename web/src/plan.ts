@@ -62,6 +62,18 @@ export function clickSpot(plan: Plan, spot: Point, shift: boolean): Plan {
   return { ...plan, bends: [], end: spot, singles: new Map() };
 }
 
+/**
+ * Takes back the last segment of the unit's path: the last bend becomes
+ * the end again, or, with no bend, nothing is planned. Like a new spot for
+ * the unit, it drops models placed on their own.
+ */
+export function undoSegment(plan: Plan): Plan {
+  if (!placesPaths(plan) || plan.end === null) return plan;
+  const bends = plan.bends.slice(0, -1);
+  const end = plan.bends.length > 0 ? plan.bends[plan.bends.length - 1]! : null;
+  return { ...plan, bends, end, singles: new Map(), placing: null };
+}
+
 /** A click on a model of the planning unit, while placing paths: it waits for its spot. */
 export function clickOwnModel(plan: Plan, index: number): Plan {
   if (!placesPaths(plan)) return plan;
