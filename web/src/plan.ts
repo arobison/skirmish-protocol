@@ -45,9 +45,9 @@ export function picksTarget(plan: Plan): boolean {
 
 /**
  * A click on a spot. With a model waiting, that model is placed there on
- * its own. Otherwise Shift adds a bend for the whole unit, and a plain
- * click sets where the unit ends, starting a new formation plan if one
- * was complete.
+ * its own. Otherwise a plain click plans the unit
+ * straight to the spot in formation, and a Shift-click keeps the path so
+ * far, turning its end into a bend and making the spot the new end.
  */
 export function clickSpot(plan: Plan, spot: Point, shift: boolean): Plan {
   if (!placesPaths(plan)) return plan;
@@ -56,10 +56,10 @@ export function clickSpot(plan: Plan, spot: Point, shift: boolean): Plan {
     singles.set(plan.placing, spot);
     return { ...plan, singles, placing: null };
   }
-  const fresh = plan.end !== null;
-  const bends = fresh ? [] : plan.bends;
-  if (shift) return { ...plan, bends: [...bends, spot], end: null, singles: new Map() };
-  return { ...plan, bends, end: spot, singles: new Map() };
+  if (shift && plan.end) {
+    return { ...plan, bends: [...plan.bends, plan.end], end: spot, singles: new Map() };
+  }
+  return { ...plan, bends: [], end: spot, singles: new Map() };
 }
 
 /** A click on a model of the planning unit, while placing paths: it waits for its spot. */
