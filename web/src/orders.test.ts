@@ -182,7 +182,7 @@ describe('planning a move', () => {
   test('move around a block', () => {
     const p = planningMove();
     p.orders.clickSpot({ x: 140, y: 50 }, true);
-    p.orders.clickSpot({ x: 140, y: 90 }, false);
+    p.orders.clickSpot({ x: 140, y: 90 }, true);
     const anchor = p.orders.preview()!.paths[0]!;
     expect([anchor.from, ...anchor.points]).toEqual([
       { x: 100, y: 50 },
@@ -194,6 +194,24 @@ describe('planning a move', () => {
       { x: 155, y: 50 },
       { x: 155, y: 90 },
     ]);
+  });
+
+  // Scenario: Every Shift-click is a possible end
+  test('every shift-click is a possible end', () => {
+    const p = planningMove();
+    p.orders.clickSpot({ x: 140, y: 50 }, true);
+    expect(ends(p.orders)[0]).toEqual([0, [{ x: 140, y: 50 }]]);
+    // Asked of the rules at once: the plan is complete without another click.
+    expect(p.orders.canConfirm).toBe(true);
+  });
+
+  // Scenario: Plain click after Shift-clicks starts over
+  test('plain click after shift-clicks starts over', () => {
+    const p = planningMove();
+    p.orders.clickSpot({ x: 140, y: 50 }, true);
+    p.orders.clickSpot({ x: 140, y: 90 }, true);
+    p.orders.clickSpot({ x: 120, y: 80 }, false);
+    expect(ends(p.orders)[0]).toEqual([0, [{ x: 120, y: 80 }]]);
   });
 
   // Scenario: Pull one model behind cover
