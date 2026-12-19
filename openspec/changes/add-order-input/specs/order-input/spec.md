@@ -89,7 +89,7 @@ While a move, charge or withdrawal is being planned, pressing Backspace or the U
 - **WHEN** the player presses the Undo segment control
 - **THEN** nothing is planned, no path is drawn and Move is still chosen
 
- before confirming
+### Requirement: One model can be placed on its own before confirming
 While a move is being planned, clicking a model of the moving unit and then a spot SHALL re-plan only that model, with a straight path from where it stands to that spot. Why: where single models end decides who is seen and who reaches combat (pillar 1), and it fixes a formation that one base blocks.
 
 #### Scenario: Pull one model behind cover
