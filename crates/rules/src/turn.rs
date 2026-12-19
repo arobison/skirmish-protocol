@@ -34,6 +34,10 @@ mod movement_tests;
 pub use combat::Strikes;
 #[cfg(test)]
 mod objective_tests;
+mod queries;
+#[cfg(test)]
+mod queries_tests;
+pub use queries::TargetKind;
 #[cfg(test)]
 mod random_play;
 mod shooting;
@@ -1043,8 +1047,10 @@ impl Match {
         Ok(events)
     }
 
-    /// Checks an order against the current state without changing anything.
-    fn check(&self, order: &Order) -> Result<(), OrderError> {
+    /// Checks an order against the current state without changing anything
+    /// or rolling dice: `Ok` exactly when [`Match::apply`] would accept it,
+    /// otherwise the reason it would refuse it.
+    pub fn check(&self, order: &Order) -> Result<(), OrderError> {
         if self.result.is_some() {
             return Err(OrderError::MatchOver);
         }

@@ -2,7 +2,7 @@
 
 ## 1. Rules queries
 
-- [ ] 1.1 Make `Match::check` public and add `path_cost`, `targets`, `can_charge` and `can_withdraw`; verify each leaves the match equal and rolls no dice
+- [x] 1.1 Make `Match::check` public and add `path_cost`, `targets`, `can_charge` and `can_withdraw`; verify each leaves the match equal and rolls no dice
 
 ## 2. Bridge
 
