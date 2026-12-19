@@ -19,19 +19,6 @@ A browser that offers no WebGPU, or offers it but gives no usable graphics adapt
 - **WHEN** the page opens
 - **THEN** it shows the same message and draws no battlefield
 
-### Requirement: The page starts a match from the starter files
-Opening the page SHALL load the starter map and the two starter armies, one per player, and place every unit wholly inside its owner's deployment zone through the deployment rules. Why: a stand-in until match flow lets players deploy by hand; going through the rules means no placement the rules would refuse.
-
-#### Scenario: Both armies on the table
-- **GIVEN** the starter map and two starter armies
-- **WHEN** the page opens
-- **THEN** every unit of player A stands wholly inside player A's zone and every unit of player B wholly inside player B's, and no two bases overlap
-
-#### Scenario: Same layout every time
-- **GIVEN** the same starter files
-- **WHEN** the page is opened twice
-- **THEN** every model stands at the same position both times
-
 ### Requirement: A rejected file shows its problems
 If the map or an army file is rejected, the page SHALL list every problem the rules reported, with its location, instead of a battlefield. Why: the person editing content sees what to fix without reading logs.
 
