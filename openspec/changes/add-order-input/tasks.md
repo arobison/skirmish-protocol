@@ -6,8 +6,8 @@
 
 ## 2. Bridge
 
-- [ ] 2.1 Turn the session into `MatchSession` with `applyOrder` and `checkOrder` over JSON mirror types (ts-rs); verify round trips and a rejection reason in Rust tests
-- [ ] 2.2 Add `turn`, `activeUnit`, `actionsLeft`, `eligibleUnits`, `activatedThisRound`, `hasMoved` to the snapshot, plus `openActions`, `pathCost` and `chargeNeeds`; verify the charge thresholds (7 m, 6.1 m, 12.1 m)
+- [x] 2.1 Turn the session into `MatchSession` with `applyOrder` and `checkOrder` over JSON mirror types (ts-rs); verify round trips and a rejection reason in Rust tests
+- [x] 2.2 Add `turn`, `activeUnit`, `actionsLeft`, `eligibleUnits`, `activatedThisRound`, `hasMoved` to the snapshot, plus `openActions`, `pathCost` and `chargeNeeds`; verify the charge thresholds (7 m, 6.1 m, 12.1 m)
 
 ## 3. Client
 
