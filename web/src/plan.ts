@@ -98,6 +98,22 @@ export function planPaths(plan: Plan, starts: Starts): PathJson[] {
   return paths;
 }
 
+/**
+ * While bends are placed but no end yet, each model's path so far: the
+ * bends at its offset from the anchor. Drawn so a player sees each bend as
+ * they add it; not an order until an end is clicked.
+ */
+export function openPaths(plan: Plan, starts: Starts): PathJson[] {
+  const anchor = starts.get(plan.anchor);
+  if (plan.end || plan.bends.length === 0 || !anchor) return [];
+  return [...starts]
+    .sort(([a], [b]) => a - b)
+    .map(([model, start]) => {
+      const offset = { x: start.x - anchor.x, y: start.y - anchor.y };
+      return { model, points: plan.bends.map((p) => add(p, offset)) };
+    });
+}
+
 /** The order the plan gives, or null while it is not complete enough to ask the rules about. */
 export function planOrder(plan: Plan, starts: Starts): OrderJson | null {
   const act = (action: Extract<OrderJson, { kind: 'act' }>['action']): OrderJson => ({
