@@ -587,27 +587,3 @@ describe('ending an activation and passing', () => {
     expect(p.orders.selected).toBe('0:0');
   });
 });
-
-describe('bends before the end', () => {
-  test('each Shift-click bend is drawn before the end is clicked', () => {
-    const p = planningMove();
-    p.orders.clickSpot({ x: 140, y: 50 }, true);
-    p.orders.clickSpot({ x: 140, y: 70 }, true);
-    const preview = p.orders.preview()!;
-    expect(preview.open).toBe(true);
-    expect(preview.refused).toBe(false);
-    expect([preview.paths[0]!.from, ...preview.paths[0]!.points]).toEqual([
-      { x: 100, y: 50 },
-      { x: 140, y: 50 },
-      { x: 140, y: 70 },
-    ]);
-    // Lines only: no end bases until an end is clicked.
-    const view = buildBattlefield(p.store.snapshot);
-    drawPlan(view, p.store.snapshot, preview);
-    const ghosts = view.plan.children.filter((c) => (c.userData as { ghost?: boolean }).ghost);
-    const lines = view.plan.children.filter((c) => (c.userData as { kind?: string }).kind === 'plan-path');
-    expect(ghosts).toHaveLength(0);
-    expect(lines).toHaveLength(3);
-    expect(p.orders.canConfirm).toBe(false);
-  });
-});

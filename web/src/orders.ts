@@ -17,7 +17,6 @@ import {
   picksTarget,
   placesPaths,
   planOrder,
-  openPaths,
   planPaths,
   startPlan,
 } from './plan';
@@ -38,8 +37,6 @@ export interface PlanPreview {
   unit: number;
   paths: { model: number; from: Point; points: Point[] }[];
   refused: boolean;
-  /** Bends placed but no end clicked yet: draw the paths so far, no end bases. */
-  open: boolean;
 }
 
 /** The rules' reason with unit numbers given as names: "unit 2 is in combat" -> "Brutes is in combat". */
@@ -258,10 +255,8 @@ export class OrderInput {
     const plan = this.plan;
     if (!plan || !placesPaths(plan)) return null;
     const starts = this.starts();
-    const planned = planPaths(plan, starts);
-    const open = planned.length === 0;
-    const paths = (open ? openPaths(plan, starts) : planned).map((p) => ({ ...p, from: starts.get(p.model)! }));
-    return { unit: plan.unit, paths, refused: !open && this.check !== null && !this.check.ok, open };
+    const paths = planPaths(plan, starts).map((p) => ({ ...p, from: starts.get(p.model)! }));
+    return { unit: plan.unit, paths, refused: this.check !== null && !this.check.ok };
   }
 
   /** Sends the plan's order, if the rules would accept it. Returns whether it was sent. */

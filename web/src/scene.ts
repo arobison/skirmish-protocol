@@ -208,8 +208,6 @@ export interface PlanDrawing {
   unit: number;
   paths: { model: number; from: { x: number; y: number }; points: { x: number; y: number }[] }[];
   refused: boolean;
-  /** Bends placed but no end yet: lines only, no end bases. */
-  open?: boolean;
 }
 
 /** Lifts path lines off the table so they don't flicker into it. */
@@ -232,10 +230,6 @@ export function drawPlan(view: BattlefieldView, snapshot: Snapshot, plan: PlanDr
     const corners = [path.from, ...path.points].map((p) => toWorld(meters(p.x), meters(p.y), PATH_LIFT));
     const line = new Line(new BufferGeometry().setFromPoints(corners), new LineBasicMaterial({ color }));
     line.userData = { kind: 'plan-path', key: modelKey(model) };
-    if (plan.open) {
-      view.plan.add(line);
-      continue;
-    }
     const end = path.points[path.points.length - 1]!;
     const radius = meters(model.base) / 2;
     const height = meters(model.height);
