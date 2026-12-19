@@ -39,7 +39,12 @@ export function startSession(a: number, b: number, seed: bigint): MatchStore | L
     const session = MatchSession.start(mapFile, FACTION_FILES[a]!.text, FACTION_FILES[b]!.text, seed);
     return new MatchStore(sessionBridge(session));
   } catch (rejected) {
-    const result = JSON.parse(String(rejected)) as StartResult;
-    return result.result === 'rejected' ? result.problems : [];
+    try {
+      const result = JSON.parse(String(rejected)) as StartResult;
+      if (result.result === 'rejected') return result.problems;
+    } catch {
+      // Not a rejection the bridge wrote, such as a panic: shown below as one problem.
+    }
+    return [{ file: 'match', location: [], message: String(rejected) }];
   }
 }

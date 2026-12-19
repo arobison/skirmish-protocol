@@ -124,7 +124,6 @@ export class MatchFlow {
     elements.setup.hidden = true;
     const onChange = () => this.options.onChange?.();
     this.deploy = new DeployInput({ panel: elements.deploy, store: started, onChange });
-    elements.turnBar.hidden = false;
     this.orders = new OrderInput({ bar: elements.turnBar, controls: elements.unitOrders, store: started, onChange });
     renderRollBanner(elements.banner, started.snapshot);
     elements.banner.hidden = false;
@@ -152,6 +151,8 @@ export class MatchFlow {
   private refresh(s: Snapshot): void {
     const { elements } = this.options;
     elements.matchBar.hidden = false;
+    // End activation and Pass mean nothing until round 1.
+    elements.turnBar.hidden = s.phase === 'deploying';
     renderMatchBar(elements.matchBar, s, this.factionNames);
     this.labels.update(s);
     renderEndScreen(elements.endScreen, s, () => this.newMatch());

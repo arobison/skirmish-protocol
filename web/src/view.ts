@@ -125,6 +125,11 @@ export async function showMatchPage(root: HTMLElement, files: MatchPageFiles): P
     start: files.start,
     // After every order, and on a new match, the battlefield is drawn again as it now stands.
     onSnapshot: (s) => {
+      // A new match starts with nothing selected: model keys repeat from match to match.
+      if (s.phase === 'setup') {
+        selected = null;
+        if (controller) controller.selected = null;
+      }
       scene.remove(view.root, view.plan);
       view = buildBattlefield(s);
       scene.add(view.root, view.plan);
@@ -165,6 +170,8 @@ export async function showMatchPage(root: HTMLElement, files: MatchPageFiles): P
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button !== PRIMARY && e.button !== SECONDARY) return;
+    // The canvas takes no focus, so drop it from any HUD button: Enter then places or confirms.
+    if (doc.activeElement instanceof HTMLElement) doc.activeElement.blur();
     canvas.setPointerCapture(e.pointerId);
     controller.pointerDown(e.button, e.clientX, e.clientY);
   });
