@@ -22,6 +22,8 @@ export interface MatchBridge {
   openActions(unit: number): OpenActions;
   moveUsed(unit: number, paths: PathJson[]): MoveUsed | null;
   chargeNeeds(unit: number, paths: PathJson[]): number | null;
+  /** Frees the match (the wasm session's memory); the bridge is not used after. */
+  dispose?(): void;
 }
 
 export type StoreListener = (snapshot: Snapshot, events: EventJson[]) => void;
@@ -65,5 +67,11 @@ export class MatchStore {
 
   chargeNeeds(unit: number, paths: PathJson[]): number | null {
     return this.bridge.chargeNeeds(unit, paths);
+  }
+
+  /** Ends the match: frees the bridge's session and drops every listener. */
+  dispose(): void {
+    this.listeners.clear();
+    this.bridge.dispose?.();
   }
 }

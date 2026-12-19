@@ -45,8 +45,36 @@ export function snapshot(over: Partial<Snapshot> = {}): Snapshot {
     activeUnit: null,
     actionsLeft: null,
     eligibleUnits: [],
+    phase: 'playing',
+    round: 1,
+    roundCount: 5,
+    placing: null,
+    unplaced: [],
+    zones: [
+      { owner: 'A', min: { x: 0, y: 0 }, max: { x: 600, y: 100 } },
+      { owner: 'B', min: { x: 0, y: 340 }, max: { x: 600, y: 440 } },
+    ],
+    spreadDistance: 20,
+    scores: [0, 0],
+    control: [],
+    lastScoring: null,
+    firstPlayerRolls: [],
+    result: null,
     ...over,
   };
+}
+
+/**
+ * A snapshot in deployment: `placing` places next, and every unit listed
+ * in `unplaced` is off the table.
+ */
+export function deploying(over: Partial<Snapshot> = {}): Snapshot {
+  const s = snapshot({ phase: 'deploying', round: 0, turn: null, placing: 'A', ...over });
+  for (const m of s.models) {
+    if (s.unplaced.includes(m.unit)) Object.assign(m, { at: null, onBattlefield: false });
+  }
+  for (const u of s.units) if (s.unplaced.includes(u.id)) u.modelsLeft = 0;
+  return s;
 }
 
 /** A unit of `count` models in a row along x, at `y` tenths. */

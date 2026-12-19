@@ -1,9 +1,6 @@
 //! Tests for the bridge's scenarios (spec: `battlefield-view`) and the
 //! generated TypeScript types.
 
-use rules::battlefield::Footprint;
-use rules::turn::Player;
-
 use super::*;
 
 const STARTER_MAP: &str = include_str!("../../../data/maps/foundry-crossing.toml");
@@ -15,65 +12,6 @@ fn problems(result: StartResult) -> Vec<LoadProblem> {
         StartResult::Rejected { problems } => problems,
         StartResult::Started { .. } => panic!("expected the files to be rejected"),
     }
-}
-
-// Scenario: Both armies on the table
-#[test]
-fn both_armies_on_the_table() {
-    let session = BattlefieldSession::start(STARTER_MAP, STARTER_A, STARTER_B).unwrap();
-    let game = session.game();
-    let battlefield = game.battlefield().unwrap();
-    assert!(game.placing().is_none(), "deployment has ended");
-
-    let mut footprints = Vec::new();
-    for player in [Player::A, Player::B] {
-        let units: Vec<_> = game
-            .units()
-            .iter()
-            .filter(|u| u.owner() == player)
-            .collect();
-        assert!(!units.is_empty());
-        for unit in units {
-            assert!(unit.placed(), "{} is placed", unit.name());
-            for model in unit.models() {
-                let footprint = Footprint::new(model.position().unwrap(), model.profile().base());
-                assert!(
-                    battlefield.zone(player).contains(footprint),
-                    "{} of {player} stands wholly inside {player}'s zone",
-                    unit.name()
-                );
-                footprints.push(footprint);
-            }
-        }
-    }
-    for (i, a) in footprints.iter().enumerate() {
-        for b in &footprints[i + 1..] {
-            assert!(
-                !a.overlaps(*b),
-                "bases at {} and {} overlap",
-                a.center,
-                b.center
-            );
-        }
-    }
-
-    // The snapshot shows every model on the battlefield.
-    let snapshot = session.snapshot();
-    assert_eq!(snapshot.models.len(), footprints.len());
-    assert!(snapshot.models.iter().all(|m| m.on_battlefield));
-}
-
-// Scenario: Same layout every time
-#[test]
-fn same_layout_every_time() {
-    let first = start_match(STARTER_MAP, STARTER_A, STARTER_B);
-    let second = start_match(STARTER_MAP, STARTER_A, STARTER_B);
-    assert!(matches!(first, StartResult::Started { .. }));
-    assert_eq!(first, second);
-    assert_eq!(
-        start_match_json(STARTER_MAP, STARTER_A, STARTER_B),
-        start_match_json(STARTER_MAP, STARTER_A, STARTER_B)
-    );
 }
 
 // Scenario: Map with a zone past the edge
@@ -149,19 +87,6 @@ models = []
 }
 
 #[test]
-fn a_refused_placement_names_the_unit() {
-    // A 2 m deep zone can't hold two rows of models.
-    let map = STARTER_MAP.replace(
-        "[zones.a]\nmin = [0, 0]\nmax = [60, 10]",
-        "[zones.a]\nmin = [0, 0]\nmax = [60, 2]",
-    );
-    let problems = problems(start_match(&map, STARTER_A, STARTER_B));
-    assert_eq!(problems.len(), 1, "{problems:?}");
-    assert_eq!(problems[0].file, DEPLOYMENT);
-    assert!(problems[0].location[0].contains("player A"), "{problems:?}");
-}
-
-#[test]
 fn snapshot_carries_the_map_and_stat_lines() {
     let snapshot = BattlefieldSession::start(STARTER_MAP, STARTER_A, STARTER_B)
         .unwrap()
@@ -172,7 +97,13 @@ fn snapshot_carries_the_map_and_stat_lines() {
     assert!(snapshot.objectives.iter().all(|o| o.control_range == 30));
     let unit = &snapshot.units[0];
     assert_eq!(unit.owner, Owner::A);
-    assert_eq!(unit.models_left, unit.starting_models);
+    assert_eq!(
+        unit.starting_models,
+        snapshot.models.iter().filter(|m| m.unit == 0).count() as u32
+    );
+    // Nothing is placed until the players place it.
+    assert_eq!(unit.models_left, 0);
+    assert_eq!(snapshot.phase, Phase::Deploying);
     let json = start_match_json(STARTER_MAP, STARTER_A, STARTER_B);
     assert!(json.starts_with(r#"{"result":"started","snapshot":{"width":600,"#));
     assert!(json.contains(r#""move":"#) && json.contains(r#""startingHealth":"#));
@@ -186,8 +117,16 @@ fn generated_typescript_types_are_current() {
     use ts_rs::TS;
     let decls = [
         StartResult::decl(),
+        LoadResult::decl(),
+        FactionFile::decl(),
         LoadProblem::decl(),
         Snapshot::decl(),
+        Phase::decl(),
+        ZoneView::decl(),
+        ObjectiveControl::decl(),
+        ScoringView::decl(),
+        ResultView::decl(),
+        ResultReason::decl(),
         Point::decl(),
         Owner::decl(),
         TerrainView::decl(),

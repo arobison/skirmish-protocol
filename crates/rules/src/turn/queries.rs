@@ -82,4 +82,20 @@ impl Match {
         self.activation
             .map(|a| MAX_ACTIONS.saturating_sub(a.actions_taken))
     }
+
+    /// How many models of player A and of player B count toward each
+    /// objective right now, in the battlefield's order: the same counts
+    /// round-end scoring uses, so a live view can't disagree with it.
+    /// Empty for a match with no battlefield.
+    pub fn objective_counts(&self) -> Vec<[usize; 2]> {
+        self.battlefield
+            .as_ref()
+            .map(|b| {
+                b.objectives()
+                    .iter()
+                    .map(|o| self.models_counting(o))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
 }

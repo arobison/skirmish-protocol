@@ -34,6 +34,26 @@ export function plainResponse(order: OrderJson, s: Snapshot): Response {
     next.turn = other(s.turn!);
     events.push({ kind: 'turnStarted', player: next.turn });
   };
+  if (order.kind === 'place') {
+    // The unit stands where it was placed; the other player places next
+    // if they have units left, and round 1 starts once nobody has.
+    for (const [i, at] of order.positions.entries()) {
+      Object.assign(next.models.find((m) => m.unit === order.unit && m.index === i)!, { at, onBattlefield: true });
+    }
+    const u = next.units.find((v) => v.id === order.unit)!;
+    u.modelsLeft = u.startingModels;
+    events.push({ kind: 'unitPlaced', unit: order.unit, positions: order.positions });
+    const placed = new Set(next.models.filter((m) => m.at !== null).map((m) => m.unit));
+    const left = (owner: Owner) => next.units.filter((v) => v.owner === owner && !placed.has(v.id)).map((v) => v.id);
+    const turnTo = [other(order.player), order.player].find((p) => left(p).length > 0) ?? null;
+    next.placing = turnTo;
+    next.unplaced = turnTo ? left(turnTo) : [];
+    if (!turnTo) {
+      Object.assign(next, { phase: 'playing', round: 1, turn: 'A' });
+      events.push({ kind: 'deploymentEnded' });
+    }
+    return { snapshot: next, events };
+  }
   if (order.kind === 'endActivation') {
     events.push({ kind: 'activationEnded', unit: s.activeUnit! });
     handOver();

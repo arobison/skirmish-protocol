@@ -12,11 +12,12 @@ import {
   LineBasicMaterial,
   Mesh,
   MeshStandardMaterial,
+  PlaneGeometry,
   RingGeometry,
   Shape,
   Vector3,
 } from 'three/webgpu';
-import type { ModelView, Snapshot } from './bridge-types';
+import type { ModelView, Owner, Point, Snapshot } from './bridge-types';
 import { meters, modelKey } from './format';
 import { theme } from './theme';
 
@@ -52,9 +53,17 @@ export interface DrawnObjective {
   ring: Mesh<RingGeometry, MeshStandardMaterial>;
 }
 
+/** A deployment zone drawn on the table (spec: match-flow). */
+export interface DrawnZone {
+  owner: Owner;
+  mesh: Mesh<PlaneGeometry, MeshStandardMaterial>;
+}
+
 export interface BattlefieldView {
   root: Group;
   table: Mesh<BoxGeometry, MeshStandardMaterial>;
+  /** Both deployment zones while players deploy; empty otherwise. */
+  zones: DrawnZone[];
   terrain: Mesh<ExtrudeGeometry, MeshStandardMaterial>[];
   objectives: DrawnObjective[];
   /** Every drawn model, by key. Destroyed models are not here. */
@@ -123,6 +132,24 @@ function drawObjectives(snapshot: Snapshot): DrawnObjective[] {
   });
 }
 
+/** Lifts zones off the table, below objective rings. */
+const ZONE_LIFT = 0.01;
+
+/** Both deployment zones as see-through quads in their owners' colors, only while deploying. */
+function drawZones(snapshot: Snapshot): DrawnZone[] {
+  if (snapshot.phase !== 'deploying') return [];
+  return snapshot.zones.map((z) => {
+    const [x0, y0, x1, y1] = [meters(z.min.x), meters(z.min.y), meters(z.max.x), meters(z.max.y)];
+    const geometry = new PlaneGeometry(x1 - x0, y1 - y0);
+    geometry.rotateX(-Math.PI / 2);
+    const material = new MeshStandardMaterial({ color: theme.owner[z.owner], transparent: true, opacity: 0.25 });
+    const mesh = new Mesh(geometry, material);
+    mesh.position.copy(toWorld((x0 + x1) / 2, (y0 + y1) / 2, ZONE_LIFT));
+    mesh.userData = { kind: 'zone', owner: z.owner };
+    return { owner: z.owner, mesh };
+  });
+}
+
 function drawModel(model: ModelView, color: number): DrawnModel | null {
   if (!model.onBattlefield || model.at == null) return null;
   const radius = meters(model.base) / 2;
@@ -146,6 +173,7 @@ export function buildBattlefield(snapshot: Snapshot): BattlefieldView {
   const table = drawTable(snapshot);
   const terrain = drawTerrain(snapshot);
   const objectives = drawObjectives(snapshot);
+  const zones = drawZones(snapshot);
   const owners = new Map(snapshot.units.map((u) => [u.id, u.owner]));
   const models = new Map<string, DrawnModel>();
   for (const model of snapshot.models) {
@@ -156,6 +184,7 @@ export function buildBattlefield(snapshot: Snapshot): BattlefieldView {
   }
 
   root.add(table, ...terrain);
+  for (const z of zones) root.add(z.mesh);
   for (const o of objectives) root.add(o.post, o.ring);
   for (const m of models.values()) root.add(m.mesh, m.ring);
   root.updateMatrixWorld(true);
@@ -163,7 +192,7 @@ export function buildBattlefield(snapshot: Snapshot): BattlefieldView {
   // The plan is drawn beside the battlefield, not in it: it is not part of the match.
   const plan = new Group();
   const pickables: Mesh[] = [table, ...terrain, ...[...models.values()].map((m) => m.mesh)];
-  return { root, table, terrain, objectives, models, pickables, plan };
+  return { root, table, zones, terrain, objectives, models, pickables, plan };
 }
 
 const RING_COLOR: Record<Mark, number> = {
@@ -240,5 +269,47 @@ export function drawPlan(view: BattlefieldView, snapshot: Snapshot, plan: PlanDr
     view.plan.add(line, ghost);
     view.pickables.push(ghost);
   }
+  view.plan.updateMatrixWorld(true);
+}
+
+/** What the scene is told about a deployment preview (deploy-panel.ts). */
+export interface PreviewDrawing {
+  unit: number;
+  positions: Point[];
+  refused: boolean;
+  /** The previewed model picked to move on its own, if any. */
+  picked: number | null;
+}
+
+/**
+ * Draws a deployment preview: a see-through model at each previewed
+ * position, in the warning color if the rules refuse it, the picked model
+ * ringed. Each can be clicked (kind "preview", key "preview:<index>").
+ * `preview` null clears it.
+ */
+export function drawPreview(view: BattlefieldView, snapshot: Snapshot, preview: PreviewDrawing | null): void {
+  drawPlan(view, snapshot, null);
+  if (!preview) return;
+  const color = preview.refused ? theme.refused : theme.planned;
+  preview.positions.forEach((at, index) => {
+    const model = snapshot.models.find((m) => m.unit === preview.unit && m.index === index);
+    if (!model) return;
+    const radius = meters(model.base) / 2;
+    const height = meters(model.height);
+    const ghost = new Mesh(
+      new CylinderGeometry(radius, radius, height, 24),
+      new MeshStandardMaterial({ color, transparent: true, opacity: 0.55 }),
+    );
+    ghost.position.copy(toWorld(meters(at.x), meters(at.y), height / 2));
+    ghost.userData = { kind: 'preview', key: `preview:${index}`, ghost: true };
+    view.plan.add(ghost);
+    view.pickables.push(ghost);
+    if (preview.picked === index) {
+      const ring = flatRing(radius + 0.05, radius + 0.2, theme.selectedRing);
+      ring.position.copy(toWorld(meters(at.x), meters(at.y), RING_LIFT));
+      ring.userData = { kind: 'preview-ring', key: `preview:${index}` };
+      view.plan.add(ring);
+    }
+  });
   view.plan.updateMatrixWorld(true);
 }

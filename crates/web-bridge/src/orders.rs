@@ -505,6 +505,8 @@ impl From<Event> for EventJson {
 
 /// What `applyOrder` returns: the match as it now stands and what
 /// happened, or the rules' reason for refusing the order, in words.
+// Built once per order and turned into JSON at once, so its size is moot.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "result", rename_all = "camelCase")]

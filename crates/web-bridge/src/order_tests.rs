@@ -10,6 +10,7 @@
 use rules::army::{Army, ModelProfile, UnitProfile, WeaponKind, WeaponProfile};
 use rules::battlefield::{Battlefield, Position, Tenths, TerrainPiece, Zone};
 use rules::dice::Dice;
+use rules::turn::Player;
 
 use super::*;
 
