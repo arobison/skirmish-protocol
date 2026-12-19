@@ -21,7 +21,7 @@
 - [x] 3.8 Click routing while planning; verify "Click an enemy while planning a shot", "Click the table while planning a move" and the unchanged selection scenarios
 - [x] 3.9 Result line; verify "Shot that destroys a model", "Failed charge" and "Landed charge and fight"
 - [x] 3.10 End activation and Pass; verify "End after one action", "Pass with units left", "No pass mid-activation" and "Second action ends the activation"
-- [ ] 3.11 Update `web/README.md` with how to play an activation; verify cargo test, clippy, `npm test`, `npm run build` and the fitness check pass
+- [x] 3.11 Update `web/README.md` with how to play an activation; verify cargo test, clippy, `npm test`, `npm run build` and the fitness check pass
 
 ## Workflow follow-up
 
