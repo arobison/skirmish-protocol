@@ -4,9 +4,12 @@
 
 import {
   BoxGeometry,
+  BufferGeometry,
   CylinderGeometry,
   ExtrudeGeometry,
   Group,
+  Line,
+  LineBasicMaterial,
   Mesh,
   MeshStandardMaterial,
   RingGeometry,
@@ -31,8 +34,8 @@ export function toWorld(x: number, y: number, height = 0): Vector3 {
   return new Vector3(x, height, -y);
 }
 
-/** How a model is marked while a model is selected. */
-export type Mark = 'selected' | 'unit' | 'none';
+/** How a model is marked: selected, the rest of its unit, an open target, or not at all. */
+export type Mark = 'selected' | 'unit' | 'target' | 'none';
 
 export interface DrawnModel {
   key: string;
@@ -56,8 +59,10 @@ export interface BattlefieldView {
   objectives: DrawnObjective[];
   /** Every drawn model, by key. Destroyed models are not here. */
   models: Map<string, DrawnModel>;
-  /** What a click can hit: the table, terrain and models. */
+  /** What a click can hit: the table, terrain, models and planned bases. */
   pickables: Mesh[];
+  /** The planned order's paths and end bases (spec: order-input); add it to the scene beside `root`. */
+  plan: Group;
 }
 
 function material(color: number): MeshStandardMaterial {
@@ -155,22 +160,85 @@ export function buildBattlefield(snapshot: Snapshot): BattlefieldView {
   for (const m of models.values()) root.add(m.mesh, m.ring);
   root.updateMatrixWorld(true);
 
+  // The plan is drawn beside the battlefield, not in it: it is not part of the match.
+  const plan = new Group();
   const pickables: Mesh[] = [table, ...terrain, ...[...models.values()].map((m) => m.mesh)];
-  return { root, table, terrain, objectives, models, pickables };
+  return { root, table, terrain, objectives, models, pickables, plan };
 }
 
+const RING_COLOR: Record<Mark, number> = {
+  selected: theme.selectedRing,
+  unit: theme.unitRing,
+  target: theme.targetRing,
+  none: theme.unitRing,
+};
+
+const GLOW: Record<Mark, number> = {
+  selected: theme.selectedGlow,
+  unit: theme.unitGlow,
+  target: theme.targetGlow,
+  none: 0x000000,
+};
+
 /**
- * Marks the selected model and the rest of its unit; every other model is
- * unmarked. `selected` null clears every mark.
+ * Marks the selected model and the rest of its unit, and every model of
+ * the `targets` units; every other model is unmarked. `selected` null
+ * and no targets clears every mark.
  */
-export function markSelection(view: BattlefieldView, selected: string | null): void {
+export function markSelection(view: BattlefieldView, selected: string | null, targets: readonly number[] = []): void {
   const unit = selected == null ? undefined : view.models.get(selected)?.unit;
   for (const m of view.models.values()) {
-    m.mark = m.key === selected ? 'selected' : unit !== undefined && m.unit === unit ? 'unit' : 'none';
-    const glow = m.mark === 'selected' ? theme.selectedGlow : m.mark === 'unit' ? theme.unitGlow : 0x000000;
-    m.mesh.material.emissive.setHex(glow);
+    m.mark =
+      m.key === selected
+        ? 'selected'
+        : unit !== undefined && m.unit === unit
+          ? 'unit'
+          : targets.includes(m.unit)
+            ? 'target'
+            : 'none';
+    m.mesh.material.emissive.setHex(GLOW[m.mark]);
     m.mesh.material.emissiveIntensity = m.mark === 'none' ? 0 : 0.35;
     m.ring.visible = m.mark !== 'none';
-    m.ring.material.color.setHex(m.mark === 'selected' ? theme.selectedRing : theme.unitRing);
+    m.ring.material.color.setHex(RING_COLOR[m.mark]);
   }
+}
+
+/** How the scene is told about a planned order: each path from where its model stands. */
+export interface PlanDrawing {
+  unit: number;
+  paths: { model: number; from: { x: number; y: number }; points: { x: number; y: number }[] }[];
+  refused: boolean;
+}
+
+/** Lifts path lines off the table so they don't flicker into it. */
+const PATH_LIFT = 0.05;
+
+/**
+ * Draws a planned order: a line along each path and a see-through base
+ * where each model would end, in the warning color if the rules refuse
+ * the plan. The end bases can be clicked like the models they stand for.
+ * `plan` null clears the drawing.
+ */
+export function drawPlan(view: BattlefieldView, snapshot: Snapshot, plan: PlanDrawing | null): void {
+  for (const child of [...view.plan.children]) view.plan.remove(child);
+  view.pickables = view.pickables.filter((p) => !(p.userData as { ghost?: boolean }).ghost);
+  if (!plan) return;
+  const color = plan.refused ? theme.refused : theme.planned;
+  for (const path of plan.paths) {
+    const model = snapshot.models.find((m) => m.unit === plan.unit && m.index === path.model);
+    if (!model) continue;
+    const corners = [path.from, ...path.points].map((p) => toWorld(meters(p.x), meters(p.y), PATH_LIFT));
+    const line = new Line(new BufferGeometry().setFromPoints(corners), new LineBasicMaterial({ color }));
+    line.userData = { kind: 'plan-path', key: modelKey(model) };
+    const end = path.points[path.points.length - 1]!;
+    const radius = meters(model.base) / 2;
+    const height = meters(model.height);
+    const ghostMaterial = new MeshStandardMaterial({ color, transparent: true, opacity: 0.45 });
+    const ghost = new Mesh(new CylinderGeometry(radius, radius, height, 24), ghostMaterial);
+    ghost.position.copy(toWorld(meters(end.x), meters(end.y), height / 2));
+    ghost.userData = { kind: 'model', key: modelKey(model), ghost: true };
+    view.plan.add(line, ghost);
+    view.pickables.push(ghost);
+  }
+  view.plan.updateMatrixWorld(true);
 }

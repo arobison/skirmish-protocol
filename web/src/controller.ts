@@ -32,6 +32,21 @@ export interface ViewControllerOptions {
   pick: (x: number, y: number) => string | null;
   /** Called whenever the selection changes. */
   onSelect: (key: string | null) => void;
+  /** The spot of the table or a terrain piece under a screen point, in tenths, or null. */
+  pickPoint?: (x: number, y: number) => { x: number; y: number } | null;
+  /** The order being planned, which takes clicks, Escape and Enter while it is open. */
+  orders?: OrderRouting;
+}
+
+/** What the controller needs from the order controls (spec: order-input). */
+export interface OrderRouting {
+  /** Whether an order is being planned now. */
+  readonly planning: boolean;
+  clickModel(key: string): void;
+  clickSpot(spot: { x: number; y: number }, shift: boolean): void;
+  /** Drops the plan; returns whether there was one. */
+  cancel(): boolean;
+  confirm(): boolean;
 }
 
 export class ViewController {
@@ -80,13 +95,27 @@ export class ViewController {
     }
   }
 
-  pointerUp(x: number, y: number): void {
+  /** Ends a press; `shift` is whether Shift was held. */
+  pointerUp(x: number, y: number, shift = false): void {
     const button = this.button;
     this.pointerMove(x, y);
     const result = this.press.up(x, y);
     this.button = null;
     this.last = null;
-    if (result === 'click' && button === PRIMARY) this.select(this.options.pick(x, y));
+    if (result !== 'click' || button !== PRIMARY) return;
+    const { orders } = this.options;
+    if (!orders?.planning) {
+      this.select(this.options.pick(x, y));
+      return;
+    }
+    // While an order is planned, clicks go to the plan, not to selection.
+    const key = this.options.pick(x, y);
+    if (key !== null) {
+      orders.clickModel(key);
+      return;
+    }
+    const spot = this.options.pickPoint?.(x, y) ?? null;
+    if (spot) orders.clickSpot(spot, shift);
   }
 
   wheel(deltaY: number): void {
@@ -101,7 +130,10 @@ export class ViewController {
 
   key(key: string): void {
     if (key === 't' || key === 'T') this.toggleTopDown();
-    else if (key === 'Escape') this.select(null);
+    else if (key === 'Escape') {
+      // Escape drops a plan first; with none, it clears the selection.
+      if (!this.options.orders?.cancel()) this.select(null);
+    } else if (key === 'Enter') this.options.orders?.confirm();
   }
 
   /** Call when the canvas changes shape: the camera's aspect has changed. */

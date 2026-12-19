@@ -16,4 +16,10 @@ export const theme = {
   /** The ring at the base of a marked model. */
   selectedRing: 0xffffff,
   unitRing: 0xb0b0b0,
+  /** An enemy unit the chosen shot or fight can target. */
+  targetRing: 0xff8c1a,
+  targetGlow: 0x803c00,
+  /** A planned path and end base, and the same when the rules refuse the plan. */
+  planned: 0x9be7ff,
+  refused: 0xffb020,
 } as const;
