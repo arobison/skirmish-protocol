@@ -214,6 +214,33 @@ describe('planning a move', () => {
     expect(ends(p.orders)[0]).toEqual([0, [{ x: 120, y: 80 }]]);
   });
 
+  // Scenario: Take back a leg that ran too far
+  test('take back a leg that ran too far', () => {
+    const p = planningMove();
+    // order_tests.rs: a_refused_order_returns_the_rules_reason. Here the
+    // rules refuse any path with a bend, as the 8.5 m path would be.
+    p.bridge.refuse = (order) =>
+      order.kind === 'act' && 'paths' in order.action && order.action.paths[0]!.points.length > 1
+        ? "unit 0 model 0's path is longer than its Move"
+        : null;
+    p.orders.clickSpot({ x: 140, y: 50 }, true);
+    p.orders.clickSpot({ x: 140, y: 95 }, true);
+    expect(p.orders.canConfirm).toBe(false);
+    p.orders.undoSegment(); // Backspace, routed in order-routing.test.ts
+    expect(ends(p.orders)[0]).toEqual([0, [{ x: 140, y: 50 }]]);
+    expect(p.orders.canConfirm).toBe(true);
+  });
+
+  // Scenario: Take back the only segment
+  test('take back the only segment', () => {
+    const p = planningMove();
+    p.orders.clickSpot({ x: 140, y: 50 }, false);
+    p.controls.querySelector<HTMLButtonElement>('[data-plan="undo-segment"]')!.click();
+    expect(p.orders.preview()!.paths).toEqual([]);
+    expect(p.orders.plan!.kind).toBe('move');
+    expect(p.orders.canUndoSegment).toBe(false);
+  });
+
   // Scenario: Pull one model behind cover
   test('pull one model behind cover', () => {
     const p = planningMove();

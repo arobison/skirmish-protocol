@@ -76,7 +76,20 @@ While a move is being planned, a click with Shift held SHALL make the spot plann
 - **WHEN** the player clicks (12, 8) without Shift
 - **THEN** the plan ends the selected model at (12, 8) with a straight path and no bends
 
-### Requirement: One model can be placed on its own before confirming
+### Requirement: Backspace takes back the last segment of a planned path
+While a move, charge or withdrawal is being planned, pressing Backspace or the Undo segment control SHALL remove the last segment of the unit's path, making its last bend the end again, or leaving nothing planned when there was no bend. Why: a last leg that runs too far is fixed without replanning the whole path.
+
+#### Scenario: Take back a leg that ran too far
+- **GIVEN** a planned path (10, 5) to (14, 5) to (14, 9.5) for a model with Move 8, refused as longer than Move
+- **WHEN** the player presses Backspace
+- **THEN** the plan ends the selected model at (14, 5), 4 m away, and Confirm can be used
+
+#### Scenario: Take back the only segment
+- **GIVEN** a planned path (10, 5) to (14, 5) with no bends
+- **WHEN** the player presses the Undo segment control
+- **THEN** nothing is planned, no path is drawn and Move is still chosen
+
+ before confirming
 While a move is being planned, clicking a model of the moving unit and then a spot SHALL re-plan only that model, with a straight path from where it stands to that spot. Why: where single models end decides who is seen and who reaches combat (pillar 1), and it fixes a formation that one base blocks.
 
 #### Scenario: Pull one model behind cover

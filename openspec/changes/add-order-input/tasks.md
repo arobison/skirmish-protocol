@@ -13,7 +13,7 @@
 
 - [x] 3.1 `MatchStore` with subscribe, apply and check; the scene and panel redraw from it
 - [x] 3.2 Order controls for the selected unit; verify "Own eligible unit", "Enemy unit selected", "Unit that already activated", "Another unit during an activation", "Unit in combat", "Unit that already shot" and "Nothing to shoot at"
-- [x] 3.3 Planning state for moves; verify "Squad moves in formation", "Click again replaces the plan", "Move around a block", "Every Shift-click is a possible end", "Plain click after Shift-clicks starts over", "Pull one model behind cover" and "New unit spot resets single placements"
+- [x] 3.3 Planning state for moves; verify "Squad moves in formation", "Click again replaces the plan", "Move around a block", "Every Shift-click is a possible end", "Plain click after Shift-clicks starts over", "Take back a leg that ran too far", "Take back the only segment", "Pull one model behind cover" and "New unit spot resets single placements"
 - [x] 3.4 Path preview and Move used; verify "Flat move", "Move over a block" and "Mixed Move in one unit"
 - [x] 3.5 Refused plans; verify "Path longer than Move", "Ending too close to an enemy" and "Plan fixed by a new click"
 - [x] 3.6 Confirm and cancel; verify "Plan left unconfirmed", "Confirm a move" and "Cancel a planned shot"

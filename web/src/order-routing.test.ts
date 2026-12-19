@@ -148,4 +148,15 @@ describe('keys while planning', () => {
     p.controller.key('Escape');
     expect(p.controller.selected).toBeNull();
   });
+
+  test('backspace takes back the last segment', () => {
+    const p = page(twoUnits());
+    p.click(p.at('0:0'));
+    p.orders.choose('move');
+    p.orders.clickSpot({ x: 100, y: 120 }, true);
+    p.orders.clickSpot({ x: 120, y: 120 }, true);
+    p.controller.key('Backspace');
+    expect(p.orders.plan!.end).toEqual({ x: 100, y: 120 });
+    expect(p.orders.plan!.bends).toEqual([]);
+  });
 });
