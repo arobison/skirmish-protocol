@@ -177,7 +177,7 @@ The top-down control, the T key or the top-down button, SHALL switch between the
 - **THEN** the camera returns to 40 degrees looking at (20, 10) at its earlier distance
 
 ### Requirement: Clicking a model selects it
-Clicking a model SHALL select the model nearest the camera under the pointer, whichever player owns it.
+While no order is being planned, clicking a model SHALL select the model nearest the camera under the pointer, whichever player owns it. Why: while an order is planned, clicks pick its target or its spots instead (spec: order-input).
 
 #### Scenario: Pick an enemy model
 - **GIVEN** player B's model in plain view
@@ -194,6 +194,11 @@ Clicking a model SHALL select the model nearest the camera under the pointer, wh
 - **WHEN** the player clicks the terrain piece where the model is behind it
 - **THEN** no model is selected
 
+#### Scenario: Click an enemy while planning a shot
+- **GIVEN** player A's model selected and Shoot chosen for its unit
+- **WHEN** the player clicks a model of player B's unit
+- **THEN** player A's model is still selected and B's unit is picked as the target
+
 ### Requirement: A drag never selects
 A press and release with the pointer moved more than 5 screen pixels between them SHALL leave the selection as it was. Why: a player orbiting the camera must not lose or change their selection.
 
@@ -208,7 +213,7 @@ A press and release with the pointer moved more than 5 screen pixels between the
 - **THEN** that model is selected
 
 ### Requirement: Clicking elsewhere clears the selection
-Clicking the table, a terrain piece or empty space, or pressing Escape, SHALL clear the selection.
+While no order is being planned, clicking the table, a terrain piece or empty space, or pressing Escape, SHALL clear the selection.
 
 #### Scenario: Click the table
 - **GIVEN** a model selected
@@ -219,6 +224,11 @@ Clicking the table, a terrain piece or empty space, or pressing Escape, SHALL cl
 - **GIVEN** a model selected
 - **WHEN** the player presses Escape
 - **THEN** no model is selected
+
+#### Scenario: Click the table while planning a move
+- **GIVEN** a model selected and Move chosen for its unit
+- **WHEN** the player clicks an empty part of the table
+- **THEN** the same model is still selected and a move to that spot is planned
 
 ### Requirement: The selected model's unit is highlighted
 While a model is selected, the page SHALL mark it as selected and mark every other surviving model of its unit as its unit's, leaving all other models unmarked.
