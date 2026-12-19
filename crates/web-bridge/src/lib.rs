@@ -1,18 +1,20 @@
 //! The one crate the browser page calls (ADR 0021, ADR 0025, ADR 0026).
 //!
-//! A plain-Rust core, [`MatchSession`], loads the files, sets up the match,
-//! places every unit through the deployment rules, and then takes orders
+//! A plain-Rust core, [`MatchSession`], loads the files, sets up the match
+//! and stops at deployment; it then takes orders, placements included,
 //! and answers planning questions through the rules' own queries. The
 //! `#[wasm_bindgen]` functions only turn its results into JSON for the
 //! page. The page never works out a rules value itself: it draws and
 //! formats the [`Snapshot`] and the answers it gets here.
 
-mod layout;
 mod orders;
 mod snapshot;
 
+use rules::army::Army;
+use rules::battlefield::Battlefield;
 use rules::dice::SeededDice;
-use rules::turn::{CHARGE_MAX, Match, MatchSettings, Order, Player, TargetKind, UnitId};
+use rules::turn::{CHARGE_MAX, Event, Match, MatchSettings, Order, TargetKind, UnitId};
+use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::wasm_bindgen;
 
 pub use orders::{
@@ -21,8 +23,9 @@ pub use orders::{
     VolleyJson,
 };
 pub use snapshot::{
-    LoadProblem, ModelView, ObjectiveView, Owner, Point, Snapshot, StartResult, TerrainView,
-    UnitView, WeaponKindView, WeaponView,
+    LoadProblem, LoadResult, ModelView, ObjectiveControl, ObjectiveView, Owner, Phase, Point,
+    ResultReason, ResultView, ScoringView, Snapshot, StartResult, TerrainView, UnitView,
+    WeaponKindView, WeaponView, ZoneView,
 };
 
 /// How problems name the map file.
@@ -34,60 +37,69 @@ pub const ARMY_B_FILE: &str = "player B's army";
 /// How problems name a placement the deployment rules refused.
 pub const DEPLOYMENT: &str = "deployment";
 
-/// The seed for the first-player roll. Fixed, so opening the page twice
-/// gives the same match; the layout doesn't depend on who places first.
-const SETUP_SEED: u64 = 0;
-
-/// The seed [`start_match`] gives the dice of later orders. The page passes
-/// its own seed to [`open_match`].
-const PLAY_SEED: u64 = 0;
+/// The seed [`MatchSession::start`] uses. The page draws a new seed for
+/// every match and passes it to [`MatchSession::start_seeded`].
+const DEFAULT_SEED: u64 = 0;
 
 /// The session's name before it took orders (`add-battlefield-view`).
 pub type BattlefieldSession = MatchSession;
 
-/// A match the page shows and plays, with the dice its orders roll.
+/// A match the page shows and plays, with the dice its orders roll and
+/// what the page shows of events the match itself doesn't keep: the
+/// first-player roll and the latest round's scoring.
 #[wasm_bindgen]
 #[derive(Debug, Clone)]
 pub struct MatchSession {
     game: Match,
     dice: SeededDice,
+    /// Each attempt at the first-player roll: player A's die, then B's.
+    first_player_rolls: Vec<[u8; 2]>,
+    /// The latest round scored, if any.
+    last_scoring: Option<ScoringView>,
+}
+
+/// A map file and two army files (player A's, then player B's), parsed, or
+/// every problem found in them.
+fn parse_files(
+    map: &str,
+    army_a: &str,
+    army_b: &str,
+) -> Result<(Battlefield, Army, Army), Vec<LoadProblem>> {
+    let battlefield = content::parse_map(MAP_FILE, map);
+    let a = content::parse_faction(ARMY_A_FILE, army_a);
+    let b = content::parse_faction(ARMY_B_FILE, army_b);
+    match (battlefield, a, b) {
+        (Ok(battlefield), Ok(a), Ok(b)) => Ok((battlefield, a, b)),
+        (battlefield, a, b) => Err([battlefield.err(), a.err(), b.err()]
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(LoadProblem::from)
+            .collect()),
+    }
 }
 
 impl MatchSession {
-    /// Loads a map and two army files (player A's, then player B's) and
-    /// places every unit in its owner's zone in the fixed row layout, each
-    /// placement through `Order::Place`. Returns every problem found
-    /// instead if a file is rejected or a placement is refused. The orders
-    /// given afterward roll dice with a fixed seed.
+    /// [`MatchSession::start_seeded`] with a fixed seed.
     pub fn start(map: &str, army_a: &str, army_b: &str) -> Result<Self, Vec<LoadProblem>> {
-        Self::start_seeded(map, army_a, army_b, PLAY_SEED)
+        Self::start_seeded(map, army_a, army_b, DEFAULT_SEED)
     }
 
-    /// [`MatchSession::start`], with the orders given afterward rolling dice
-    /// seeded with `seed`.
+    /// Loads a map and two army files (player A's, then player B's), sets
+    /// up a match of the rules' default length, makes the first-player
+    /// roll and stops at deployment: no unit is placed. Every die of the
+    /// match, the first-player roll's included, is rolled from `seed`.
+    /// Returns every problem found instead if a file is rejected or the
+    /// match can't be set up.
     pub fn start_seeded(
         map: &str,
         army_a: &str,
         army_b: &str,
         seed: u64,
     ) -> Result<Self, Vec<LoadProblem>> {
-        let battlefield = content::parse_map(MAP_FILE, map);
-        let a = content::parse_faction(ARMY_A_FILE, army_a);
-        let b = content::parse_faction(ARMY_B_FILE, army_b);
-        let (battlefield, a, b) = match (battlefield, a, b) {
-            (Ok(battlefield), Ok(a), Ok(b)) => (battlefield, a, b),
-            (battlefield, a, b) => {
-                return Err([battlefield.err(), a.err(), b.err()]
-                    .into_iter()
-                    .flatten()
-                    .flatten()
-                    .map(LoadProblem::from)
-                    .collect());
-            }
-        };
-
-        let mut dice = SeededDice::new(SETUP_SEED);
-        let (mut game, _) =
+        let (battlefield, a, b) = parse_files(map, army_a, army_b)?;
+        let mut dice = SeededDice::new(seed);
+        let (game, events) =
             Match::from_armies(MatchSettings::default(), &battlefield, &a, &b, &mut dice).map_err(
                 |e| {
                     vec![LoadProblem {
@@ -97,52 +109,14 @@ impl MatchSession {
                     }]
                 },
             )?;
-
-        // Every unit's positions, worked out per player up front.
-        let mut planned: Vec<Vec<rules::battlefield::Position>> =
-            vec![Vec::new(); game.units().len()];
-        for player in [Player::A, Player::B] {
-            let ids: Vec<UnitId> = game
-                .units()
-                .iter()
-                .filter(|u| u.owner() == player)
-                .map(|u| u.id())
-                .collect();
-            let bases: Vec<_> = ids
-                .iter()
-                .map(|&id| {
-                    game.units()[id.0 as usize]
-                        .models()
-                        .iter()
-                        .map(|m| m.profile().base())
-                        .collect()
-                })
-                .collect();
-            let rows = layout::rows(battlefield.zone(player), battlefield.depth(), &bases);
-            for (id, positions) in ids.into_iter().zip(rows) {
-                planned[id.0 as usize] = positions;
-            }
-        }
-
-        // Place in the order deployment asks for: whoever is placing puts
-        // down their next unplaced unit.
-        while let Some(player) = game.placing() {
-            let unit = game.unplaced_units(player)[0];
-            let order = Order::Place {
-                player,
-                unit,
-                positions: planned[unit.0 as usize].clone(),
-            };
-            if let Err(e) = game.apply(order, &mut dice) {
-                let name = game.units()[unit.0 as usize].name().to_owned();
-                return Err(vec![LoadProblem {
-                    file: DEPLOYMENT.to_owned(),
-                    location: vec![format!("unit {name:?} ({player})")],
-                    message: format!("the unit could not be placed: {e}"),
-                }]);
-            }
-        }
-        Ok(Self::of(game, seed))
+        let mut session = Self {
+            game,
+            dice,
+            first_player_rolls: Vec::new(),
+            last_scoring: None,
+        };
+        session.record(&events);
+        Ok(session)
     }
 
     /// A session over a match already set up, its later orders rolling
@@ -151,6 +125,36 @@ impl MatchSession {
         Self {
             game,
             dice: SeededDice::new(seed),
+            first_player_rolls: Vec::new(),
+            last_scoring: None,
+        }
+    }
+
+    /// Keeps what the page shows of `events`: each first-player roll, and
+    /// the latest round scored with the points each player gained in it
+    /// (the difference from the round scored before it).
+    fn record(&mut self, events: &[Event]) {
+        for event in events {
+            match event {
+                Event::FirstPlayerRoll { a, b } => self.first_player_rolls.push([*a, *b]),
+                Event::RoundScored {
+                    round,
+                    control,
+                    scores,
+                } => {
+                    let before = self.last_scoring.as_ref().map_or([0, 0], |s| s.scores);
+                    self.last_scoring = Some(ScoringView {
+                        round: *round,
+                        control: control.iter().map(|&(_, p)| p.map(Owner::from)).collect(),
+                        gained: [
+                            scores[0].saturating_sub(before[0]),
+                            scores[1].saturating_sub(before[1]),
+                        ],
+                        scores: *scores,
+                    });
+                }
+                _ => {}
+            }
         }
     }
 
@@ -161,17 +165,23 @@ impl MatchSession {
 
     /// The page's view of the match.
     pub fn snapshot(&self) -> Snapshot {
-        Snapshot::of(&self.game)
+        let mut snapshot = Snapshot::of(&self.game);
+        snapshot.first_player_rolls = self.first_player_rolls.clone();
+        snapshot.last_scoring = self.last_scoring.clone();
+        snapshot
     }
 
     /// Gives an order through `Match::apply`: the new snapshot and the
     /// events, or the rules' reason for refusing it.
     pub fn apply(&mut self, order: OrderJson) -> OrderResult {
         match self.game.apply(Order::from(order), &mut self.dice) {
-            Ok(events) => OrderResult::Accepted {
-                snapshot: self.snapshot(),
-                events: events.into_iter().map(EventJson::from).collect(),
-            },
+            Ok(events) => {
+                self.record(&events);
+                OrderResult::Accepted {
+                    snapshot: self.snapshot(),
+                    events: events.into_iter().map(EventJson::from).collect(),
+                }
+            }
             Err(e) => OrderResult::Rejected {
                 reason: e.to_string(),
             },
@@ -291,18 +301,59 @@ pub fn start_match_json(map: &str, army_a: &str, army_b: &str) -> String {
     to_json(&start_match(map, army_a, army_b))
 }
 
-/// The page's entry point: opens a match to play, its later orders rolling
-/// dice seeded with `seed`. Throws the `StartResult` JSON with the problems
-/// if the match can't start.
-#[wasm_bindgen(js_name = openMatch)]
-pub fn open_match(
-    map: &str,
-    army_a: &str,
-    army_b: &str,
-    seed: u32,
-) -> Result<MatchSession, String> {
-    MatchSession::start_seeded(map, army_a, army_b, u64::from(seed))
-        .map_err(|problems| to_json(&StartResult::Rejected { problems }))
+/// One faction file the page offers: how problems name it, and its text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct FactionFile {
+    pub file: String,
+    pub text: String,
+}
+
+/// Loads the map and every faction file the page offers, before any is
+/// picked and before any die is rolled: the faction names in file order
+/// and the empty table, or every problem found.
+pub fn load_files(map: &str, factions: &[FactionFile]) -> LoadResult {
+    let battlefield = content::parse_map(MAP_FILE, map);
+    let armies: Vec<_> = factions
+        .iter()
+        .map(|f| content::parse_faction(&f.file, &f.text))
+        .collect();
+    let mut problems: Vec<LoadProblem> = Vec::new();
+    if let Err(p) = &battlefield {
+        problems.extend(p.iter().cloned().map(LoadProblem::from));
+    }
+    for army in &armies {
+        if let Err(p) = army {
+            problems.extend(p.iter().cloned().map(LoadProblem::from));
+        }
+    }
+    match battlefield {
+        Ok(battlefield) if problems.is_empty() => LoadResult::Loaded {
+            factions: armies
+                .iter()
+                .flatten()
+                .map(|a| a.faction().to_owned())
+                .collect(),
+            table: Snapshot::of_table(&battlefield, MatchSettings::default()),
+        },
+        _ => LoadResult::Rejected { problems },
+    }
+}
+
+/// [`load_files`] as JSON: `factions` is a `FactionFile[]`; returns a
+/// `LoadResult`.
+#[wasm_bindgen(js_name = loadFiles)]
+pub fn load_files_json(map: &str, factions: &str) -> String {
+    to_json(&match from_json::<Vec<FactionFile>>(factions) {
+        Ok(factions) => load_files(map, &factions),
+        Err(message) => LoadResult::Rejected {
+            problems: vec![LoadProblem {
+                file: "faction files".to_owned(),
+                location: Vec::new(),
+                message,
+            }],
+        },
+    })
 }
 
 fn to_json(value: &impl serde::Serialize) -> String {
@@ -318,6 +369,20 @@ fn from_json<T: serde::de::DeserializeOwned>(json: &str) -> Result<T, String> {
 /// text in the shapes of `bridge-types.ts`.
 #[wasm_bindgen]
 impl MatchSession {
+    /// The page's entry point: [`MatchSession::start_seeded`] with player
+    /// A's and player B's faction files and the match's seed. Throws the
+    /// `StartResult` JSON with the problems if the match can't start.
+    #[wasm_bindgen(js_name = start)]
+    pub fn start_json(
+        map: &str,
+        army_a: &str,
+        army_b: &str,
+        seed: u64,
+    ) -> Result<MatchSession, String> {
+        Self::start_seeded(map, army_a, army_b, seed)
+            .map_err(|problems| to_json(&StartResult::Rejected { problems }))
+    }
+
     /// The match as it stands (a `Snapshot`).
     #[wasm_bindgen(js_name = snapshot)]
     pub fn snapshot_json(&self) -> String {
@@ -374,6 +439,8 @@ impl MatchSession {
     }
 }
 
+#[cfg(test)]
+mod flow_tests;
 #[cfg(test)]
 mod order_tests;
 #[cfg(test)]

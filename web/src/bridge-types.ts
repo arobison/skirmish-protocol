@@ -4,6 +4,18 @@
 
 export type StartResult = { "result": "started", snapshot: Snapshot, } | { "result": "rejected", problems: Array<LoadProblem>, };
 
+export type LoadResult = { "result": "loaded", 
+/**
+ * Each faction file's faction name, in the order the files came.
+ */
+factions: Array<string>, 
+/**
+ * The battlefield with no match on it yet.
+ */
+table: Snapshot, } | { "result": "rejected", problems: Array<LoadProblem>, };
+
+export type FactionFile = { file: string, text: string, };
+
 export type LoadProblem = { 
 /**
  * The file the problem is in, or `deployment` for a refused placement.
@@ -46,7 +58,103 @@ actionsLeft: number | null,
 /**
  * The units the player whose turn it is could activate now.
  */
-eligibleUnits: Array<number>, };
+eligibleUnits: Array<number>, phase: Phase, 
+/**
+ * The current round from 1, 0 during deployment, or the last round
+ * played once the match has ended.
+ */
+round: number, 
+/**
+ * How many rounds the match lasts.
+ */
+roundCount: number, 
+/**
+ * Whose placement it is, or `null` outside deployment.
+ */
+placing: Owner | null, 
+/**
+ * The placing player's unplaced units, in unit order.
+ */
+unplaced: Array<number>, 
+/**
+ * Both deployment zones, player A's first.
+ */
+zones: Array<ZoneView>, 
+/**
+ * How close each model must be to another of its unit, in tenths.
+ */
+spreadDistance: number, 
+/**
+ * Player A's and player B's scores.
+ */
+scores: [number, number], 
+/**
+ * Who would control each objective if the round ended now, in the
+ * map's order.
+ */
+control: Array<ObjectiveControl>, 
+/**
+ * The latest round scored, or `null` before the first scoring.
+ */
+lastScoring: ScoringView | null, 
+/**
+ * Each attempt at the first-player roll, in order: player A's die,
+ * then player B's.
+ */
+firstPlayerRolls: Array<[number, number]>, 
+/**
+ * How the match ended, or `null` while it is in progress.
+ */
+result: ResultView | null, };
+
+export type Phase = "setup" | "deploying" | "playing" | "ended";
+
+export type ZoneView = { owner: Owner, 
+/**
+ * The lower corner.
+ */
+min: Point, 
+/**
+ * The upper corner.
+ */
+max: Point, };
+
+export type ObjectiveControl = { 
+/**
+ * How many models of player A and of player B count toward it.
+ */
+counts: [number, number], 
+/**
+ * Who controls it with those counts, or `null` for nobody.
+ */
+controller: Owner | null, };
+
+export type ScoringView = { round: number, 
+/**
+ * Who controlled each objective for the round, in the map's order, or
+ * `null` for nobody.
+ */
+control: Array<Owner | null>, 
+/**
+ * The points player A and player B scored in the round.
+ */
+gained: [number, number], 
+/**
+ * Both scores after the round.
+ */
+scores: [number, number], };
+
+export type ResultView = { 
+/**
+ * The winner, or `null` for no winner.
+ */
+winner: Owner | null, reason: ResultReason, 
+/**
+ * The round the match ended in.
+ */
+round: number, };
+
+export type ResultReason = "score" | "wipeout" | "bothWipedOut";
 
 export type Point = { x: number, y: number, };
 

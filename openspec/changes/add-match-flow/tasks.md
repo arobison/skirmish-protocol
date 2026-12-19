@@ -4,9 +4,9 @@ Builds after `add-order-input` (#69): uses its `MatchSession`, `applyOrder`, `ch
 
 ## 1. Rules and bridge
 
-- [ ] 1.1 Add read-only `Match::objective_counts()` in `crates/rules`; verify its counts equal the ones round-end scoring uses on a fixture
-- [ ] 1.2 `MatchSession.start` with faction files and a seed, stopping at deployment; `loadFiles` for problems at page open; delete `layout.rs` and the removed scenarios' tests; verify "A rejected file shows its problems" still passes
-- [ ] 1.3 Snapshot fields `phase`, `round`, `roundCount`, `placing`, `unplaced`, `zones`, `scores`, `control`, `lastScoring`, `firstPlayerRolls`, `result`; regenerate `bridge-types.ts`; verify with Rust tests for each reason ("Won on score", "Draw on score", "Wipeout", "Wipeout beats a higher score", "Both sides wiped out")
+- [x] 1.1 Add read-only `Match::objective_counts()` in `crates/rules`; verify its counts equal the ones round-end scoring uses on a fixture
+- [x] 1.2 `MatchSession.start` with faction files and a seed, stopping at deployment; `loadFiles` for problems at page open; delete `layout.rs` and the removed scenarios' tests; verify "A rejected file shows its problems" still passes
+- [x] 1.3 Snapshot fields `phase`, `round`, `roundCount`, `placing`, `unplaced`, `zones`, `scores`, `control`, `lastScoring`, `firstPlayerRolls`, `result`; regenerate `bridge-types.ts`; verify with Rust tests for each reason ("Won on score", "Draw on score", "Wipeout", "Wipeout beats a higher score", "Both sides wiped out")
 
 ## 2. Setup and roll
 

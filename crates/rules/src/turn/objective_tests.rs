@@ -416,3 +416,35 @@ fn a_match_without_a_battlefield_reports_no_scoring() {
     assert_eq!(game.scores(), [0, 0]);
     assert_eq!(game.result(), Some(MatchResult { winner: None }));
 }
+
+// The live counts the page shows (`add-match-flow`).
+
+#[test]
+fn objective_counts_match_round_end_scoring() {
+    // A: units 0 and 1. B: unit 2.
+    let mut game = on_field(5, &[2, 2], &[3]);
+    crowd(&mut game, 0, 2, NORTH);
+    crowd(&mut game, 1, 1, CENTER);
+    crowd(&mut game, 2, 3, CENTER);
+    let counts = game.objective_counts();
+    assert_eq!(counts, vec![[2, 0], [1, 3], [0, 0]]);
+    for (i, &c) in counts.iter().enumerate() {
+        assert_eq!(c, game.models_counting(&objective(&game, i)));
+    }
+    let events = finish_round(&mut game);
+    assert_eq!(scored(&events), [(1, vec![Some(A), Some(B), None], [1, 1])]);
+    // Asking changed nothing.
+    assert_eq!(game.objective_counts(), counts);
+}
+
+#[test]
+fn objective_counts_without_a_battlefield() {
+    let units = [UnitSetup::new(A), UnitSetup::new(B)];
+    let (game, _) = Match::new(
+        MatchSettings { rounds: 1 },
+        &units,
+        &mut ScriptedDice::new(&[6, 1]),
+    )
+    .unwrap();
+    assert!(game.objective_counts().is_empty());
+}

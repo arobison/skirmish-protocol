@@ -6,18 +6,117 @@
 //! page only draws and formats.
 
 use rules::army::{WeaponKind, WeaponProfile};
-use rules::battlefield::{CONTROL_RANGE, Position};
-use rules::turn::{Match, Model, Player, Unit};
+use rules::battlefield::{Battlefield, CONTROL_RANGE, Position, SPREAD_DISTANCE, controller};
+use rules::turn::{Match, MatchSettings, Model, Player, Unit};
 use serde::{Deserialize, Serialize};
 
 /// What `startMatch` returns: the match's snapshot, or every problem that
 /// stopped it from starting.
+// Built once and turned into JSON at once, so its size is moot.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "result", rename_all = "camelCase")]
 pub enum StartResult {
     Started { snapshot: Snapshot },
     Rejected { problems: Vec<LoadProblem> },
+}
+
+/// What `loadFiles` returns: the faction names and the empty table, or
+/// every problem found in the files.
+// Built once and turned into JSON at once, so its size is moot.
+#[allow(clippy::large_enum_variant)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "result", rename_all = "camelCase")]
+pub enum LoadResult {
+    Loaded {
+        /// Each faction file's faction name, in the order the files came.
+        factions: Vec<String>,
+        /// The battlefield with no match on it yet.
+        table: Snapshot,
+    },
+    Rejected {
+        problems: Vec<LoadProblem>,
+    },
+}
+
+/// Where a match stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum Phase {
+    /// No match yet: the table before Start.
+    Setup,
+    /// Players are placing their units.
+    Deploying,
+    /// Rounds are being played.
+    Playing,
+    /// The match has a result.
+    Ended,
+}
+
+/// A player's deployment zone, for drawing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ZoneView {
+    pub owner: Owner,
+    /// The lower corner.
+    pub min: Point,
+    /// The upper corner.
+    pub max: Point,
+}
+
+/// Who would control an objective if the round ended now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ObjectiveControl {
+    /// How many models of player A and of player B count toward it.
+    pub counts: [u32; 2],
+    /// Who controls it with those counts, or `null` for nobody.
+    pub controller: Option<Owner>,
+}
+
+/// The latest round scored.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ScoringView {
+    pub round: u32,
+    /// Who controlled each objective for the round, in the map's order, or
+    /// `null` for nobody.
+    pub control: Vec<Option<Owner>>,
+    /// The points player A and player B scored in the round.
+    pub gained: [u32; 2],
+    /// Both scores after the round.
+    pub scores: [u32; 2],
+}
+
+/// Why a match ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum ResultReason {
+    /// The last round was played and scored.
+    Score,
+    /// One side has no unit left.
+    Wipeout,
+    /// Neither side has a unit left.
+    BothWipedOut,
+}
+
+/// How a match ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ResultView {
+    /// The winner, or `null` for no winner.
+    pub winner: Option<Owner>,
+    pub reason: ResultReason,
+    /// The round the match ended in.
+    pub round: u32,
 }
 
 /// One problem with a map or army file, or with placing a unit.
@@ -95,6 +194,32 @@ pub struct Snapshot {
     pub actions_left: Option<u32>,
     /// The units the player whose turn it is could activate now.
     pub eligible_units: Vec<u32>,
+    pub phase: Phase,
+    /// The current round from 1, 0 during deployment, or the last round
+    /// played once the match has ended.
+    pub round: u32,
+    /// How many rounds the match lasts.
+    pub round_count: u32,
+    /// Whose placement it is, or `null` outside deployment.
+    pub placing: Option<Owner>,
+    /// The placing player's unplaced units, in unit order.
+    pub unplaced: Vec<u32>,
+    /// Both deployment zones, player A's first.
+    pub zones: Vec<ZoneView>,
+    /// How close each model must be to another of its unit, in tenths.
+    pub spread_distance: i32,
+    /// Player A's and player B's scores.
+    pub scores: [u32; 2],
+    /// Who would control each objective if the round ended now, in the
+    /// map's order.
+    pub control: Vec<ObjectiveControl>,
+    /// The latest round scored, or `null` before the first scoring.
+    pub last_scoring: Option<ScoringView>,
+    /// Each attempt at the first-player roll, in order: player A's die,
+    /// then player B's.
+    pub first_player_rolls: Vec<[u8; 2]>,
+    /// How the match ended, or `null` while it is in progress.
+    pub result: Option<ResultView>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -213,8 +338,72 @@ fn on_battlefield(unit: &Unit, model: &Model) -> bool {
     !unit.destroyed() && model.health() > 0 && model.position().is_some()
 }
 
+fn zones(battlefield: &Battlefield) -> Vec<ZoneView> {
+    [Player::A, Player::B]
+        .into_iter()
+        .map(|player| {
+            let zone = battlefield.zone(player);
+            ZoneView {
+                owner: player.into(),
+                min: zone.min.into(),
+                max: zone.max.into(),
+            }
+        })
+        .collect()
+}
+
+/// Why a match ended, from whether player A and player B still have a
+/// unit: a match that ends with both sides standing ended on score.
+pub(crate) fn reason_for(alive: [bool; 2]) -> ResultReason {
+    match alive {
+        [false, false] => ResultReason::BothWipedOut,
+        [true, true] => ResultReason::Score,
+        _ => ResultReason::Wipeout,
+    }
+}
+
+/// Why `game`, which has ended, ended.
+fn reason(game: &Match) -> ResultReason {
+    let alive = |player| {
+        game.units()
+            .iter()
+            .any(|u| u.owner() == player && !u.destroyed())
+    };
+    reason_for([alive(Player::A), alive(Player::B)])
+}
+
 impl Snapshot {
-    /// The snapshot of `game`, which must have a battlefield.
+    /// The table of `battlefield` with no match on it: the setup screen's.
+    pub fn of_table(battlefield: &Battlefield, settings: MatchSettings) -> Self {
+        Self {
+            width: battlefield.width().0,
+            depth: battlefield.depth().0,
+            terrain: terrain(battlefield),
+            objectives: objectives(battlefield),
+            units: Vec::new(),
+            models: Vec::new(),
+            turn: None,
+            active_unit: None,
+            actions_left: None,
+            eligible_units: Vec::new(),
+            phase: Phase::Setup,
+            round: 0,
+            round_count: settings.rounds,
+            placing: None,
+            unplaced: Vec::new(),
+            zones: zones(battlefield),
+            spread_distance: SPREAD_DISTANCE.0,
+            scores: [0, 0],
+            control: Vec::new(),
+            last_scoring: None,
+            first_player_rolls: Vec::new(),
+            result: None,
+        }
+    }
+
+    /// The snapshot of `game`, which must have a battlefield. The
+    /// first-player rolls and the latest scoring are left empty: they come
+    /// from events, which the session keeps.
     pub fn of(game: &Match) -> Self {
         let battlefield = game
             .battlefield()
@@ -257,27 +446,15 @@ impl Snapshot {
                 })
             })
             .collect();
+        let placing = game.placing();
+        let phase = if game.result().is_some() {
+            Phase::Ended
+        } else if placing.is_some() {
+            Phase::Deploying
+        } else {
+            Phase::Playing
+        };
         Self {
-            width: battlefield.width().0,
-            depth: battlefield.depth().0,
-            terrain: battlefield
-                .terrain()
-                .iter()
-                .map(|t| TerrainView {
-                    name: t.name().to_owned(),
-                    corners: t.corners().iter().copied().map(Point::from).collect(),
-                    height: t.height().0,
-                })
-                .collect(),
-            objectives: battlefield
-                .objectives()
-                .iter()
-                .map(|o| ObjectiveView {
-                    name: o.name.clone(),
-                    at: o.at.into(),
-                    control_range: CONTROL_RANGE.0,
-                })
-                .collect(),
             units,
             models,
             turn: game.turn().map(Owner::from),
@@ -287,6 +464,51 @@ impl Snapshot {
                 .turn()
                 .map(|p| game.eligible_units(p).into_iter().map(|u| u.0).collect())
                 .unwrap_or_default(),
+            phase,
+            round: game.round(),
+            placing: placing.map(Owner::from),
+            unplaced: placing
+                .map(|p| game.unplaced_units(p).into_iter().map(|u| u.0).collect())
+                .unwrap_or_default(),
+            scores: game.scores(),
+            control: game
+                .objective_counts()
+                .into_iter()
+                .map(|[a, b]| ObjectiveControl {
+                    counts: [a as u32, b as u32],
+                    controller: controller(a, b).map(Owner::from),
+                })
+                .collect(),
+            result: game.result().map(|r| ResultView {
+                winner: r.winner.map(Owner::from),
+                reason: reason(game),
+                round: game.round(),
+            }),
+            ..Self::of_table(battlefield, game.settings())
         }
     }
+}
+
+fn terrain(battlefield: &Battlefield) -> Vec<TerrainView> {
+    battlefield
+        .terrain()
+        .iter()
+        .map(|t| TerrainView {
+            name: t.name().to_owned(),
+            corners: t.corners().iter().copied().map(Point::from).collect(),
+            height: t.height().0,
+        })
+        .collect()
+}
+
+fn objectives(battlefield: &Battlefield) -> Vec<ObjectiveView> {
+    battlefield
+        .objectives()
+        .iter()
+        .map(|o| ObjectiveView {
+            name: o.name.clone(),
+            at: o.at.into(),
+            control_range: CONTROL_RANGE.0,
+        })
+        .collect()
 }
